@@ -393,11 +393,22 @@ export function printExecutiveReportPDF(c, opts = {}) {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-zA-Z0-9]+/g, "_")
     .replace(/^_|_$/g, "");
+  document.body.classList.remove("printing-contract");
   document.title = `Reporte_Ejecutivo_Dia10_${safeName || "SOLFICAD"}`;
   document.body.classList.add("printing-precierre");
-  window.print();
-  setTimeout(() => {
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     document.body.classList.remove("printing-precierre");
     document.title = prevTitle;
-  }, 400);
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => {
+      if (!window.matchMedia || !window.matchMedia("print").matches) cleanup();
+    }, 30000);
+  }, 80);
 }
