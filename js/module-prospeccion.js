@@ -4,7 +4,7 @@
     Guardia Anti-Spam Meta / WhatsApp · Lista No Contactar)
    ========================================================================== */
 
-import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=36";
+import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=37";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -113,15 +113,15 @@ export function parsePublicCsv(rawText, sourceLabel = "DENUE INEGI") {
     const plan = suggestPlanByEstrato(estrato);
 
     out.push({
-      empresa,
-      giro,
-      estrato: estrato || "Por confirmar",
-      municipio: municipio || "Guadalajara",
-      colonia,
-      telefono,
-      correo,
-      web,
-      fuente: sourceLabel,
+      empresa: empresa.slice(0, 100),
+      giro: giro.slice(0, 90),
+      estrato: (estrato || "Por confirmar").slice(0, 30),
+      municipio: (municipio || "Guadalajara").slice(0, 45),
+      colonia: colonia.slice(0, 60),
+      telefono: telefono.slice(0, 40),
+      correo: correo.slice(0, 90),
+      web: web.slice(0, 120),
+      fuente: String(sourceLabel || "").slice(0, 40),
       status: "sin_revisar",
       suggestedStage: plan.suggestedStage,
       suggestedIguala: plan.suggestedIguala,
@@ -186,6 +186,8 @@ function sampleDenueCsv() {
   ].join("\n");
 }
 
+const MAX_LOCAL_PRE_PROSPECTS = 3500;
+
 function importPreProspectsBatch(ctx, parsedRows, opts = {}) {
   const { state, store, persist, pushFeed, toast } = ctx;
   const onlyWithContact = Boolean(opts.onlyWithContact);
@@ -194,6 +196,7 @@ function importPreProspectsBatch(ctx, parsedRows, opts = {}) {
   let skippedDup = 0;
   let skippedOptOut = 0;
   let skippedNoContact = 0;
+  let capped = 0;
 
   const existingPhones = new Set([
     ...state.preProspects.map((x) => normDigits(x.telefono)),
@@ -216,6 +219,10 @@ function importPreProspectsBatch(ctx, parsedRows, opts = {}) {
       skippedDup++;
       return;
     }
+    if (state.preProspects.length >= MAX_LOCAL_PRE_PROSPECTS) {
+      capped++;
+      return;
+    }
     state.preProspects.unshift({
       id: store.uid("pre"),
       isExample: false,
@@ -228,11 +235,15 @@ function importPreProspectsBatch(ctx, parsedRows, opts = {}) {
 
   if (added > 0) {
     const ncNote = skippedNoContact ? `, ${skippedNoContact} sin contacto` : "";
-    pushFeed("crm", "📥 Base pública importada", `${added} empresa(s) agregadas a Pre-Prospección (${skippedDup} duplicadas, ${skippedOptOut} en No Contactar${ncNote}).`, "");
+    const capNote = capped ? `, ${capped} omitidas por límite local (${MAX_LOCAL_PRE_PROSPECTS})` : "";
+    pushFeed("crm", "📥 Base pública importada", `${added} empresa(s) agregadas a Pre-Prospección (${skippedDup} duplicadas, ${skippedOptOut} en No Contactar${ncNote}${capNote}).`, "");
     persist();
   }
-  toast(`Importadas: ${added} · Duplicadas omitidas: ${skippedDup}${skippedNoContact ? ` · Sin contacto: ${skippedNoContact}` : ""}${skippedOptOut ? ` · Bloqueadas: ${skippedOptOut}` : ""}`);
-  return { added, skippedDup, skippedOptOut, skippedNoContact };
+  const extraMsg = state.preProspects.length > 900
+    ? " · Todas guardadas en esta PC (la nube sincroniza el subconjunto contactable)."
+    : "";
+  toast(`Importadas: ${added} · Duplicadas omitidas: ${skippedDup}${skippedNoContact ? ` · Sin contacto: ${skippedNoContact}` : ""}${capped ? ` · Tope: ${capped}` : ""}${skippedOptOut ? ` · Bloqueadas: ${skippedOptOut}` : ""}${extraMsg}`);
+  return { added, skippedDup, skippedOptOut, skippedNoContact, capped };
 }
 
 export function renderProspeccionView(ctx, uiState) {
@@ -438,8 +449,14 @@ export function renderProspeccionView(ctx, uiState) {
     const mQ = !q || [x.empresa, x.giro, x.colonia, x.telefono, x.correo, x.fuente].some((v) => String(v || "").toLowerCase().includes(q));
     return mM && mS && mQ;
   });
+  const limit = Number(uiState.limit) || 100;
+  const visible = filtered.slice(0, limit);
+  const cloudBanner = state._cloudPreTrimmed
+    ? `<div class="inbox-notice" style="margin-bottom:10px;"><span class="sync-dot sync-amber"></span><div><strong>Base grande guardada en esta PC (${preList.length} empresas)</strong><span>Por el límite de 1 MB de Firebase, la nube sincroniza las <strong>${state._cloudPreSynced || 0}</strong> más relevantes/contactables para evitar que se borren. Todo lo que pases a <strong>CRM Ventas</strong> se sincroniza al 100%. Usa <strong>🧹 Borrar sin contacto</strong> para compactar tu lista.</span></div></div>`
+    : "";
 
   mount.innerHTML = `
+    ${cloudBanner}
     <div class="filter-bar">
       <input type="search" id="preSearch" value="${esc(uiState.search || "")}" placeholder="Buscar empresa, giro, colonia o teléfono..." />
       <select id="preMuniFilter">
@@ -466,7 +483,7 @@ export function renderProspeccionView(ctx, uiState) {
           </tr>
         </thead>
         <tbody>
-          ${filtered.length ? filtered.map((x) => {
+          ${visible.length ? visible.map((x) => {
             const stMeta = PRE_PROSPECT_STATUSES.find((s) => s.id === x.status) || PRE_PROSPECT_STATUSES[0];
             const blocked = x.status === "no_contactar" || isOptedOut(state, x);
             const telDigits = normDigits(x.telefono);
@@ -503,12 +520,25 @@ export function renderProspeccionView(ctx, uiState) {
           }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px;">No hay empresas con ese filtro. Importa una base pública en la pestaña <strong>Bases Públicas &amp; CSV</strong>.</td></tr>`}
         </tbody>
       </table>
+      ${filtered.length > visible.length ? `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-top:1px solid var(--rule);background:var(--sand);font-size:0.78rem;">
+          <span>Mostrando <strong>${visible.length}</strong> de <strong>${filtered.length}</strong> empresas</span>
+          <button type="button" class="btn btn-outline btn-sm" id="preLoadMoreBtn">Mostrar 100 más</button>
+        </div>
+      ` : ""}
     </div>
   `;
 
-  document.getElementById("preSearch").oninput = (e) => { uiState.search = e.target.value; renderProspeccionView(ctx, uiState); };
-  document.getElementById("preMuniFilter").onchange = (e) => { uiState.municipio = e.target.value; renderProspeccionView(ctx, uiState); };
-  document.getElementById("preStatusFilter").onchange = (e) => { uiState.status = e.target.value; renderProspeccionView(ctx, uiState); };
+  document.getElementById("preSearch").oninput = (e) => { uiState.search = e.target.value; uiState.limit = 100; renderProspeccionView(ctx, uiState); };
+  document.getElementById("preMuniFilter").onchange = (e) => { uiState.municipio = e.target.value; uiState.limit = 100; renderProspeccionView(ctx, uiState); };
+  document.getElementById("preStatusFilter").onchange = (e) => { uiState.status = e.target.value; uiState.limit = 100; renderProspeccionView(ctx, uiState); };
+  const loadMoreBtn = document.getElementById("preLoadMoreBtn");
+  if (loadMoreBtn) {
+    loadMoreBtn.onclick = () => {
+      uiState.limit = (Number(uiState.limit) || 100) + 100;
+      renderProspeccionView(ctx, uiState);
+    };
+  }
   document.getElementById("preGoImportBtn").onclick = () => { uiState.tab = "fuentes"; renderProspeccionView(ctx, uiState); };
   const purgeBtn = document.getElementById("prePurgeNoContactBtn");
   if (purgeBtn) {
