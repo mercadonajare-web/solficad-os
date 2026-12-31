@@ -51,6 +51,7 @@ import {
   scheduleWorkspaceSaveToCloud,
   saveWorkspaceToCloud,
   markLeadProcessed,
+  deleteIncomingLead,
   isCloudSignedIn,
   getCloudUserEmail
 } from "./cloud-firebase.js";
@@ -1551,10 +1552,18 @@ $("drSaveBtn")?.addEventListener("click", () => {
 $("drDeleteBtn")?.addEventListener("click", () => {
   const p = state.prospects.find((x) => x.id === activeProspectId);
   if (!p || !confirm(`¿Eliminar "${p.empresa}"?`)) return;
+  if (p.cloudLeadId) {
+    state.processedLeadIds = Array.from(new Set([...(state.processedLeadIds || []), p.cloudLeadId])).slice(-200);
+    deleteIncomingLead(p.cloudLeadId);
+  }
   state.prospects = state.prospects.filter((x) => x.id !== p.id);
   persist();
+  if (isCloudSignedIn()) saveWorkspaceToCloud(state);
   closeDrawer();
   renderCRM();
+  if (activeView === "hoy") renderHoy();
+  if (activeView === "bandeja") renderInbox();
+  toast("Prospecto eliminado.");
 });
 $("drQuoteBtn")?.addEventListener("click", () => {
   const p = state.prospects.find((x) => x.id === activeProspectId);
@@ -2112,8 +2121,17 @@ $("cloudSignOutBtn")?.addEventListener("click", async () => {
 
 async function handleIncomingCloudLead(lead) {
   if (!lead || !lead.id) return;
+  state.processedLeadIds = Array.isArray(state.processedLeadIds) ? state.processedLeadIds : [];
+  if (state.processedLeadIds.includes(lead.id)) {
+    markLeadProcessed(lead.id);
+    return;
+  }
   const exists = (state.prospects || []).some((p) => p.cloudLeadId === lead.id);
-  if (exists) { markLeadProcessed(lead.id); return; }
+  if (exists) {
+    state.processedLeadIds = Array.from(new Set([...state.processedLeadIds, lead.id])).slice(-200);
+    markLeadProcessed(lead.id);
+    return;
+  }
   const orig = ["Web", "Instagram", "Facebook", "Google Maps", "WhatsApp"].includes(lead.origen) ? lead.origen : "Web";
   const newP = {
     id: store.uid("p"),
@@ -2138,6 +2156,7 @@ async function handleIncomingCloudLead(lead) {
     messages: lead.mensaje ? [{ from: "cliente", channel: orig, text: String(lead.mensaje), at: store.timestamp() }] : [],
     notes: [{ text: `Capturado automáticamente desde ${orig}.`, at: store.timestamp() }]
   };
+  state.processedLeadIds = Array.from(new Set([...state.processedLeadIds, lead.id])).slice(-200);
   state.prospects.unshift(newP);
   logProspecting("new", 1);
   pushFeed("crm", `🎯 Nuevo lead automático (${orig})`, `${newP.empresa} · ${newP.contacto}`, `prospect:${newP.id}`);
@@ -2223,13 +2242,21 @@ $("importBackupInput")?.addEventListener("change", (e) => {
   r.readAsText(file);
 });
 $("clearExamplesBtn")?.addEventListener("click", () => {
-  if (!confirm("¿Borrar todos los registros [Ejemplo] (clientes, prospectos, tareas, citas, cotizaciones y base DENUE de muestra) para arrancar limpio con tu nueva cartera?")) return;
-  state.clients = state.clients.filter((x) => !x.isExample);
-  state.prospects = state.prospects.filter((x) => !x.isExample);
-  state.preProspects = (state.preProspects || []).filter((x) => !x.isExample);
-  state.quotes = (state.quotes || []).filter((x) => !x.isExample);
-  state.tasks = (state.tasks || []).filter((x) => !x.isExample);
-  state.events = (state.events || []).filter((x) => !x.isExample && !String(x.id || "").startsWith("evt-demo-"));
+  if (!confirm("¿Borrar todos los registros [Ejemplo] y [Prueba] (clientes, prospectos, tareas, citas, cotizaciones y base DENUE de muestra) para dejar la nube limpia en cero?")) return;
+  const isDemoOrTest = (x) => Boolean(x?.isExample) || /^\[(ejemplo|prueba)/i.test(String(x?.empresa || x?.title || ""));
+  const removedPros = (state.prospects || []).filter(isDemoOrTest);
+  removedPros.forEach((p) => {
+    if (p.cloudLeadId) {
+      state.processedLeadIds = Array.from(new Set([...(state.processedLeadIds || []), p.cloudLeadId])).slice(-200);
+      deleteIncomingLead(p.cloudLeadId);
+    }
+  });
+  state.clients = (state.clients || []).filter((x) => !isDemoOrTest(x));
+  state.prospects = (state.prospects || []).filter((x) => !isDemoOrTest(x));
+  state.preProspects = (state.preProspects || []).filter((x) => !isDemoOrTest(x));
+  state.quotes = (state.quotes || []).filter((x) => !isDemoOrTest(x));
+  state.tasks = (state.tasks || []).filter((x) => !isDemoOrTest(x));
+  state.events = (state.events || []).filter((x) => !isDemoOrTest(x) && !String(x.id || "").startsWith("evt-demo-"));
   state.robots = (state.robots || []).map((r) => ({ ...r, runs: 0, lastRunAt: "" }));
   state.dailySafetyLog = {};
   state.prospectingLog = {};
@@ -2249,9 +2276,10 @@ $("clearExamplesBtn")?.addEventListener("click", () => {
   ];
   persist();
   if (store.diskConnected) store.saveToDiskNow(state);
+  if (isCloudSignedIn()) saveWorkspaceToCloud(state);
   renderQuoteHistory();
   switchView(activeView);
-  toast("Base limpia y lista para tu nueva cartera.");
+  toast("Base limpia y sincronizada en la nube.");
 });
 $("restoreSeedBtn")?.addEventListener("click", () => {
   if (!confirm("¿Restaurar los datos de ejemplo de SOLFICAD OS?")) return;
