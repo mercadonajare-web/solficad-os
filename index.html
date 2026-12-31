@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=310" />
+  <link rel="stylesheet" href="styles.css?v=311" />
 </head>
 <body>
 
@@ -44,7 +44,7 @@
         <img src="assets/icon.svg" alt="SOLFICAD" class="brand-icon" />
         <div>
           <strong class="brand-word">SOLFICAD</strong>
-          <span class="brand-sub">OS · v3.10</span>
+          <span class="brand-sub">OS · v3.11</span>
         </div>
       </div>
 
@@ -111,7 +111,7 @@
       <div class="sidebar-sync-card">
         <span class="sync-dot" id="syncStatusDot"></span>
         <div style="flex:1;min-width:0;">
-          <strong id="syncStatusTitle">Modo local v3.10</strong>
+          <strong id="syncStatusTitle">Modo local v3.11</strong>
           <small id="syncStatusSub">Prospección Ética · Listo para Fase 2B</small>
         </div>
         <button type="button" class="btn-sync-logout is-hidden" id="cloudSignOutBtn" title="Cerrar sesión de la nube">Salir</button>
@@ -922,6 +922,19 @@
         <label class="vobo-check"><input type="checkbox" id="drVoboCheck" /><span><strong>VoBo Técnico de Luis Manuel Mercado</strong></span></label>
         <textarea id="drVoboNota" rows="2" placeholder="Observación técnica o etapa recomendada..."></textarea>
       </div>
+      <div class="drawer-sec contract-gate-box" id="drContractBox">
+        <div class="cg-head">
+          <span class="q-sec-lbl" style="margin:0;">Carta de Servicios / Contrato Base</span>
+          <span class="contract-pill contract-pill-pending" id="drContractPill">Pendiente</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm btn-full" id="drContractBtn">📄 Generar / Imprimir Contrato PDF</button>
+        <label class="vobo-check"><input type="checkbox" id="drContractSigned" /><span><strong>Carta de Servicios firmada por el cliente</strong> (obligatorio para Pasar a Cliente)</span></label>
+        <div class="form-row">
+          <label>Fecha de firma<input type="date" id="drContractDate" /></label>
+          <label>Referencia / resguardo<input type="text" id="drContractRef" placeholder="Ej. Firmado en oficina / PDF WA" /></label>
+        </div>
+        <label class="vobo-check"><input type="checkbox" id="drFirstPayCheck" /><span>1er mes / anticipo confirmado</span></label>
+      </div>
       <div class="drawer-sec">
         <span class="q-sec-lbl">Bitácora de seguimiento</span>
         <div class="note-add"><input type="text" id="drNewNote" placeholder="Agregar nota..." /><button type="button" class="btn btn-ink btn-sm" id="drAddNoteBtn">Agregar</button></div>
@@ -950,6 +963,9 @@
 
   <!-- ========== HOJA IMPRIMIBLE: PRE-CIERRE DÍA 10 (SOLO AL IMPRIMIR) ========== -->
   <article class="precierre-print-sheet" id="precierrePrintSheet" aria-hidden="true"></article>
+
+  <!-- ========== DOCUMENTO IMPRIMIBLE: CARTA DE SERVICIOS / CONTRATO BASE (2 PÁG.) ========== -->
+  <article class="contract-print-sheet" id="contractPrintSheet" aria-hidden="true"></article>
 
   <!-- ========== MINI-AGENTE: ASISTENTE SOLFICAD (v3.5) ========== -->
   <button type="button" class="copilot-fab no-print" id="copilotFab" aria-expanded="false" aria-controls="copilotPanel" title="Abrir Asistente SOLFICAD">
@@ -987,6 +1003,6 @@
 
   <div class="global-toast is-hidden no-print" id="globalToast" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=310"></script>
+  <script type="module" src="js/app.js?v=311"></script>
 </body>
 </html>
