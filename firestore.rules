@@ -1,0 +1,177 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following Cloud Firestore
+// (Standard Edition) data structures for SOLFICAD OS:
+//
+// Collection: solficad_members
+// Document ID: {userId} (Firebase Auth UID)
+// Managed manually by the owner in Firebase Console (zero client writes).
+// Fields:
+//   - active: bool (required) - true when the user is an active partner
+//
+// Collection: solficad_workspaces
+// Document ID: 'main' (single shared firm workspace document)
+// Fields:
+//   - state: map (required) - serialized firm workspace snapshot (capped by Firestore 1 MiB doc limit)
+//   - updatedAt: timestamp (required) - server timestamp; must equal request.time
+//   - clientId: string (required, 1..80 chars) - tab/session identifier to suppress echo updates
+//   - updatedBy: string (optional, 0..160 chars) - email of the last partner to save
+//
+// Collection: incoming_leads
+// Document ID: {leadId} (auto-generated)
+// Fields:
+//   - empresa: string (required, immutable, 1..140 chars) - company/business name
+//   - contacto: string (required, immutable, 1..120 chars) - contact person name
+//   - telefono: string (optional, immutable, 0..40 chars) - contact phone number
+//   - regimen: string (optional, immutable, 0..80 chars) - tax regime
+//   - empleados: string (optional, immutable, 0..60 chars) - headcount range
+//   - origen: string (required, immutable, enum) - one of Web, Instagram, Facebook, Google Maps, WhatsApp
+//   - mensaje: string (optional, immutable, 0..800 chars) - inquiry message
+//   - processed: bool (required) - false on create; toggled by partner on update
+//   - createdAt: timestamp (required, immutable) - server timestamp; must equal request.time on create
+//   - processedAt: timestamp (optional, update-only) - server timestamp; must equal request.time if present on update
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated via Firebase Auth
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller owns the resource by document ID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify caller is an active partner listed in solficad_members/{uid}
+    function isPartner() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/solficad_members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/solficad_members/$(request.auth.uid)).data.get('active', false) == true;
+    }
+
+    // Validate required fields exist on the resulting document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate the resulting document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate string length bounds on a field in request.resource.data
+    function validStringLength(data, field, minLen, maxLen) {
+      return data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    // Validate optional string field (absent, or string within bounds)
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+          data[field].size() >= minLen &&
+          data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate shared workspace document on both create and update
+    function isValidWorkspace(data) {
+      return hasRequiredFields(['state', 'updatedAt', 'clientId']) &&
+        hasOnlyAllowedFields(['state', 'updatedAt', 'clientId', 'updatedBy']) &&
+        data.state is map &&
+        validStringLength(data, 'clientId', 1, 80) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time &&
+        isValidOptionalString(data, 'updatedBy', 0, 160);
+    }
+
+    // Validate public unauthenticated lead intake document on create
+    function isValidIncomingLeadCreate(data) {
+      let allowedOrigins = ['Web', 'Instagram', 'Facebook', 'Google Maps', 'WhatsApp'];
+      return hasRequiredFields(['empresa', 'contacto', 'origen', 'processed', 'createdAt']) &&
+        hasOnlyAllowedFields([
+          'empresa',
+          'contacto',
+          'telefono',
+          'regimen',
+          'empleados',
+          'origen',
+          'mensaje',
+          'processed',
+          'createdAt'
+        ]) &&
+        data.processed is bool &&
+        data.processed == false &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time &&
+        validStringLength(data, 'empresa', 1, 140) &&
+        validStringLength(data, 'contacto', 1, 120) &&
+        isValidOptionalString(data, 'telefono', 0, 40) &&
+        isValidOptionalString(data, 'regimen', 0, 80) &&
+        isValidOptionalString(data, 'empleados', 0, 60) &&
+        data.origen is string &&
+        data.origen in allowedOrigins &&
+        isValidOptionalString(data, 'mensaje', 0, 800);
+    }
+
+    // Validate partner lead-processing update (only processed & processedAt may change)
+    function isValidIncomingLeadUpdate(newData, existingData) {
+      return newData.diff(existingData).affectedKeys().hasOnly(['processed', 'processedAt']) &&
+        newData.processed is bool &&
+        (!('processedAt' in newData) ||
+          (newData.processedAt is timestamp && newData.processedAt == request.time));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Partner allowlist — managed strictly via Firebase Console
+    match /solficad_members/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // 2. Shared private firm workspace — restricted to 'main' doc & active partners
+    match /solficad_workspaces/{workspaceId} {
+      allow read: if isPartner() && workspaceId == 'main';
+      allow create, update: if isPartner() &&
+        workspaceId == 'main' &&
+        isValidWorkspace(request.resource.data);
+      // Prevent accidental wipe of the firm's workspace database
+      allow delete: if false;
+    }
+
+    // 3. Public website / social landing lead intake queue
+    match /incoming_leads/{leadId} {
+      // Explicit unauthenticated public intake with strict schema, type, size & timestamp checks
+      allow create: if isValidIncomingLeadCreate(request.resource.data);
+
+      // Partners may read, mark processed, and delete leads
+      allow read, delete: if isPartner();
+      allow update: if isPartner() &&
+        isValidIncomingLeadUpdate(request.resource.data, resource.data);
+    }
+
+    // 4. Default deny-all fallback for every other path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
