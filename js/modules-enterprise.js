@@ -3,7 +3,7 @@
    (Robots de Automatización · Tareas + Cronómetro · Calendario Fiscal · BI)
    ========================================================================== */
 
-import { TASK_STATUSES, ROBOT_TRIGGERS, ROBOT_ACTIONS, STAGES } from "./store.js?v=314";
+import { TASK_STATUSES, ROBOT_TRIGGERS, ROBOT_ACTIONS, STAGES } from "./store.js?v=315";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n, d = 0) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: d, maximumFractionDigits: d });
@@ -358,9 +358,9 @@ function buildCalendarItems(state, year, month) {
     }
   });
 
-  // Seguimientos CRM
+  // Seguimientos CRM (excluir Ganados y Perdidos)
   (state.prospects || []).forEach((p) => {
-    if (p.etapa !== "Cerrado" && p.nextFollowUp) {
+    if (p.etapa !== "Cerrado" && p.etapa !== "Perdido" && p.nextFollowUp) {
       push(p.nextFollowUp, "crm", `Seguimiento: ${p.empresa}`, p.followUpLabel || p.etapa, `prospect:${p.id}`);
     }
   });
