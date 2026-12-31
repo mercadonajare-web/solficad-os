@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=39";
+} from "./store.js?v=310";
 
 import {
   executeRobots,
@@ -34,17 +34,17 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=39";
+} from "./modules-enterprise.js?v=310";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=39";
-import { initCopilot } from "./module-copilot.js?v=39";
+import { renderProspeccionView } from "./module-prospeccion.js?v=310";
+import { initCopilot } from "./module-copilot.js?v=310";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=39";
+} from "./firebase-config.js?v=310";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -56,7 +56,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=39";
+} from "./cloud-firebase.js?v=310";
 
 let state = store.load();
 let activeView = "hoy";
@@ -1354,8 +1354,8 @@ function buildSocialLinks(p) {
   const fbClean = String(p?.fbHandle || "").trim();
   return {
     wa: waDigits ? `https://wa.me/${waDigits}` : "",
-    ig: igClean ? `https://ig.me/m/${encodeURIComponent(igClean)}` : (soc.igUrl || "https://instagram.com/"),
-    fb: fbClean ? `https://m.me/${encodeURIComponent(fbClean)}` : (soc.fbUrl || "https://facebook.com/"),
+    ig: igClean ? `https://ig.me/m/${encodeURIComponent(igClean)}` : ((soc.igUrl && soc.igUrl !== "https://instagram.com/") ? soc.igUrl : "https://www.instagram.com/solficad/"),
+    fb: fbClean ? `https://m.me/${encodeURIComponent(fbClean)}` : ((soc.fbUrl && soc.fbUrl !== "https://facebook.com/") ? soc.fbUrl : "https://www.facebook.com/solficad/"),
     tel: waDigits ? `tel:+${waDigits}` : "",
     meta: soc.metaInboxUrl || "https://business.facebook.com/latest/inbox/all"
   };
@@ -1957,7 +1957,7 @@ function renderSocialConnectPane() {
       <article class="social-card" style="border-top-color:#8B2F57;">
         <div class="social-card-top"><h3>Instagram DM</h3><span class="status-fase2">PUENTE · API FASE 3C</span></div>
         <p>Hoy abre el DM directo (<code>ig.me/m/@usuario</code>) y te permite registrar el mensaje entrante en la Bandeja. Para recibir DMs en automático se requiere Webhook HTTPS en Fase 2B/3C.</p>
-        <a class="btn btn-outline btn-sm" href="${esc(soc.igUrl || "https://instagram.com/")}" target="_blank" rel="noopener">Abrir Instagram ↗</a>
+        <a class="btn btn-outline btn-sm" href="${esc((soc.igUrl && soc.igUrl !== "https://instagram.com/") ? soc.igUrl : "https://www.instagram.com/solficad/")}" target="_blank" rel="noopener">Abrir Instagram ↗</a>
       </article>
       <article class="social-card" style="border-top-color:#1F4B99;">
         <div class="social-card-top"><h3>Facebook Messenger</h3><span class="status-fase2">PUENTE · API FASE 3C</span></div>
@@ -1988,8 +1988,8 @@ function renderSocialConnectPane() {
       <div class="set-card">
         <h3>Perfiles y Webhook</h3>
         <p>Configura las URLs reales de tus cuentas para los botones rápidos del CRM y la Bandeja.</p>
-        <label>Instagram URL<input type="text" id="socIgUrl" value="${esc(soc.igUrl || "")}" placeholder="https://instagram.com/tu_cuenta" /></label>
-        <label>Facebook URL<input type="text" id="socFbUrl" value="${esc(soc.fbUrl || "")}" placeholder="https://facebook.com/tu_pagina" /></label>
+        <label>Instagram URL<input type="text" id="socIgUrl" value="${esc((soc.igUrl && soc.igUrl !== "https://instagram.com/") ? soc.igUrl : "https://www.instagram.com/solficad/")}" placeholder="https://www.instagram.com/solficad/" /></label>
+        <label>Facebook URL<input type="text" id="socFbUrl" value="${esc((soc.fbUrl && soc.fbUrl !== "https://facebook.com/") ? soc.fbUrl : "https://www.facebook.com/solficad/")}" placeholder="https://www.facebook.com/solficad/" /></label>
         <label>Meta Business Suite Inbox<input type="text" id="socMetaInboxUrl" value="${esc(soc.metaInboxUrl || "")}" /></label>
         <label>Webhook HTTPS (Fase 2B · opcional)<input type="text" id="socWebhookUrl" value="${esc(soc.webhookUrl || "")}" placeholder="Se llenará al conectar Firebase" /></label>
         <button type="button" class="btn btn-ink" id="saveSocialConfigBtn">Guardar Enlaces de Redes</button>
