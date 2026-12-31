@@ -3,12 +3,14 @@
    (Robots de Automatización · Tareas + Cronómetro · Calendario Fiscal · BI)
    ========================================================================== */
 
-import { TASK_STATUSES, ROBOT_TRIGGERS, ROBOT_ACTIONS, STAGES } from "./store.js?v=311";
+import { TASK_STATUSES, ROBOT_TRIGGERS, ROBOT_ACTIONS, STAGES } from "./store.js?v=312";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n, d = 0) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: d, maximumFractionDigits: d });
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const offsetIso = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
+const fmtLocalIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayIso = () => fmtLocalIso(new Date());
+const offsetIso = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return fmtLocalIso(d); };
+const isActiveClient = (c) => (c?.status || "activo") !== "inactivo";
 
 export function fmtDuration(totalSeconds) {
   const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
@@ -343,8 +345,8 @@ function buildCalendarItems(state, year, month) {
   push(`${ym}-15`, "fiscal", "Día 15 · Acuses y 32-D", "Entrega de declaraciones y carpeta digital");
   push(`${ym}-17`, "fiscal", "Día 17 · Límite Federal SAT", "Más días hábiles según 6° dígito numérico del RFC");
 
-  // Vencimientos e.firma y CSD
-  (state.clients || []).forEach((c) => {
+  // Vencimientos e.firma y CSD (solo clientes activos)
+  (state.clients || []).filter(isActiveClient).forEach((c) => {
     if (c.efirmaExp) push(c.efirmaExp, "alerta", `Vence e.firma: ${c.empresa}`, c.rfc || "", `client:${c.id}`);
     if (c.csdExp) push(c.csdExp, "alerta", `Vence CSD: ${c.empresa}`, c.rfc || "", `client:${c.id}`);
   });
@@ -539,7 +541,7 @@ export function renderAnalyticsView(ctx) {
   const mount = document.getElementById("analyticsMount");
   if (!mount) return;
 
-  const clients = state.clients || [];
+  const clients = (state.clients || []).filter(isActiveClient);
   const prospects = state.prospects || [];
   const tasks = state.tasks || [];
 
