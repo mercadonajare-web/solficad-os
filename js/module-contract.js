@@ -254,12 +254,28 @@ export function printContractPDF(data) {
     </section>
   `;
 
+  document.body.classList.remove("printing-precierre");
+  const prevTitle = document.title;
+  const safeName = String(d.razonSocial || "SOLFICAD")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+  document.title = `Carta_Servicios_${safeName || "SOLFICAD"}`;
   document.body.classList.add("printing-contract");
+  let cleaned = false;
   const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     document.body.classList.remove("printing-contract");
+    document.title = prevTitle;
     window.removeEventListener("afterprint", cleanup);
   };
   window.addEventListener("afterprint", cleanup);
-  setTimeout(() => window.print(), 120);
-  setTimeout(cleanup, 1200);
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => {
+      if (!window.matchMedia || !window.matchMedia("print").matches) cleanup();
+    }, 30000);
+  }, 120);
 }
