@@ -6,6 +6,7 @@
 
 const FIREBASE_VERSION = "11.6.1";
 const SESSION_CLIENT_ID = `cli-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const MAX_CLOUD_JSON_BYTES = 480000;
 
 let sdkPromise = null;
 let appInstance = null;
@@ -16,6 +17,7 @@ let unsubLeads = null;
 let unsubAuth = null;
 let activeUser = null;
 let cloudSaveTimer = null;
+let saveErrorHandler = null;
 
 async function loadFirebaseSdk() {
   if (!sdkPromise) {
@@ -59,8 +61,9 @@ export function getCloudUserEmail() {
 }
 
 export async function initFirebaseCloud(config, callbacks = {}) {
-  const { onUser, onWorkspaceUpdate, onWorkspaceMissing, onIncomingLead, onError } = callbacks;
+  const { onUser, onWorkspaceUpdate, onWorkspaceMissing, onIncomingLead, onError, onSaveError } = callbacks;
   if (!config) return false;
+  saveErrorHandler = typeof onSaveError === "function" ? onSaveError : null;
 
   const { appMod, authMod, fsMod } = await loadFirebaseSdk();
   if (!appInstance) {
@@ -164,24 +167,113 @@ export function scheduleWorkspaceSaveToCloud(state) {
   }, 350);
 }
 
+function compactPreProspect(x) {
+  const item = {
+    id: x.id,
+    empresa: String(x.empresa || "").slice(0, 100),
+    giro: String(x.giro || "").slice(0, 90),
+    estrato: String(x.estrato || "").slice(0, 30),
+    municipio: String(x.municipio || "").slice(0, 45),
+    status: x.status || "sin_revisar",
+    suggestedStage: x.suggestedStage || "Etapa 02 · Orden Integral",
+    suggestedIguala: Number(x.suggestedIguala) || 5000
+  };
+  const col = String(x.colonia || "").slice(0, 60);
+  const tel = String(x.telefono || "").slice(0, 40);
+  const mail = String(x.correo || "").slice(0, 90);
+  const web = String(x.web || "").slice(0, 120);
+  const fuente = String(x.fuente || "").slice(0, 40);
+  const notes = String(x.notes || "").slice(0, 120);
+  if (col) item.colonia = col;
+  if (tel) item.telefono = tel;
+  if (mail) item.correo = mail;
+  if (web) item.web = web;
+  if (fuente) item.fuente = fuente;
+  if (notes) item.notes = notes;
+  if (x.isExample) item.isExample = true;
+  return item;
+}
+
+function prePriorityScore(x) {
+  let score = 0;
+  const telOk = String(x?.telefono || "").replace(/\D/g, "").slice(-10).length >= 7;
+  const mailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(x?.correo || "").trim());
+  if (x?.status === "contactado" || x?.status === "validado") score += 4;
+  if (x?.status === "en_crm") score += 3;
+  if (telOk) score += 2;
+  if (mailOk) score += 1;
+  return score;
+}
+
+function utf8ByteLen(str) {
+  return new TextEncoder().encode(str).length;
+}
+
+function prepareCloudState(rawState) {
+  const clone = JSON.parse(JSON.stringify(rawState || {}));
+  const rawPre = Array.isArray(clone.preProspects) ? clone.preProspects : [];
+  const totalCount = rawPre.length;
+  const compacted = rawPre.map(compactPreProspect);
+  clone.preProspects = compacted;
+  clone._cloudPreTrimmed = false;
+  clone._cloudPreSynced = compacted.length;
+  clone._cloudPreTotal = totalCount;
+
+  if (utf8ByteLen(JSON.stringify(clone)) <= MAX_CLOUD_JSON_BYTES) {
+    return { payload: clone, trimmed: false, syncedCount: compacted.length, totalCount };
+  }
+
+  // Ordenar priorizando empresas contactables / avanzadas antes de recortar para la nube
+  const prioritized = [...compacted].sort((a, b) => prePriorityScore(b) - prePriorityScore(a));
+  let lo = 0;
+  let hi = prioritized.length;
+  let best = 0;
+  clone._cloudPreTrimmed = true;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    clone.preProspects = prioritized.slice(0, mid);
+    clone._cloudPreSynced = mid;
+    if (utf8ByteLen(JSON.stringify(clone)) <= MAX_CLOUD_JSON_BYTES) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  clone.preProspects = prioritized.slice(0, best);
+  clone._cloudPreSynced = best;
+  clone._cloudPreTotal = totalCount;
+  return { payload: clone, trimmed: true, syncedCount: best, totalCount };
+}
+
 export async function saveWorkspaceToCloud(state) {
   if (!isCloudSignedIn()) return false;
   clearTimeout(cloudSaveTimer);
   try {
     const { fsMod } = await loadFirebaseSdk();
+    const { payload, trimmed, syncedCount, totalCount } = prepareCloudState(state);
     const wsRef = fsMod.doc(dbInstance, "solficad_workspaces", "main");
     await fsMod.setDoc(
       wsRef,
       {
-        state: JSON.parse(JSON.stringify(state)),
+        state: payload,
         clientId: SESSION_CLIENT_ID,
         updatedBy: activeUser?.email || "",
         updatedAt: fsMod.serverTimestamp()
       },
       { merge: true }
     );
+    state._cloudPreTrimmed = trimmed;
+    state._cloudPreSynced = syncedCount;
+    state._cloudPreTotal = totalCount;
     return true;
-  } catch {
+  } catch (err) {
+    if (typeof saveErrorHandler === "function") {
+      const msg = String(err?.message || "").includes("exceeds the maximum allowed size")
+        ? "Tu base es muy grande para Firebase (límite 1 MB). Borra registros sin contacto o usa una lista más corta."
+        : `No se pudo guardar en la nube (${err?.code || "error de red"}).`;
+      saveErrorHandler(msg, err);
+    }
     return false;
   }
 }
