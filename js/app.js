@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=314";
+} from "./store.js?v=315";
 
 import {
   executeRobots,
@@ -34,26 +34,26 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=314";
+} from "./modules-enterprise.js?v=315";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=314";
-import { initCopilot } from "./module-copilot.js?v=314";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=314";
-import { openCallCoachModal } from "./module-call-coach.js?v=314";
+import { renderProspeccionView } from "./module-prospeccion.js?v=315";
+import { initCopilot } from "./module-copilot.js?v=315";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=315";
+import { openCallCoachModal } from "./module-call-coach.js?v=315";
 import {
   IMSS_ISN_OPTIONS,
   CARPETA_OPTIONS,
   computeExecMetrics,
   buildExecReportSummaryText,
   printExecutiveReportPDF
-} from "./module-exec-report.js?v=314";
+} from "./module-exec-report.js?v=315";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=314";
+} from "./firebase-config.js?v=315";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -65,7 +65,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=314";
+} from "./cloud-firebase.js?v=315";
 
 let state = store.load();
 let activeView = "hoy";
@@ -246,10 +246,18 @@ function clientProgressPct(c) {
   return Math.round((done / MATRIX_COLS.length) * 100);
 }
 
-function openWa(phone, text, fallbackMsg = "Mensaje copiado (agrega teléfono para abrir WhatsApp).") {
-  const digits = cleanPhone(phone);
-  if (digits) {
-    window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+function openWa(phone, text, fallbackMsg = "Mensaje copiado (agrega un teléfono válido para abrir WhatsApp).") {
+  const rawDigits = String(phone || "").replace(/\D/g, "");
+  if (rawDigits.length >= 7) {
+    const digits = cleanPhone(phone);
+    const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    if (isMobile) {
+      window.location.href = waUrl;
+    } else {
+      const win = window.open(waUrl, "_blank", "noopener");
+      if (!win) navigator.clipboard?.writeText(text).catch(() => {});
+    }
     toast("Abriendo WhatsApp con mensaje listo.");
   } else {
     navigator.clipboard?.writeText(text).catch(() => {});
@@ -586,6 +594,8 @@ function renderGlobalSearch(query) {
     btn.onclick = () => {
       const k = btn.getAttribute("data-gs-kind");
       const id = btn.getAttribute("data-gs-id");
+      const prevQuery = $("globalSearchInput").value.trim();
+      const pickedPre = k === "pre" ? (state.preProspects || []).find((x) => x.id === id) : null;
       box.classList.add("is-hidden");
       $("globalSearchInput").value = "";
       if (k === "event") {
@@ -598,7 +608,8 @@ function renderGlobalSearch(query) {
         switchView("calendario");
       } else if (k === "pre") {
         prospUiState.tab = "pre";
-        prospUiState.search = $("globalSearchInput").value;
+        prospUiState.search = pickedPre?.empresa || prevQuery;
+        prospUiState.limit = 100;
         switchView("prospeccion");
       } else {
         openEntity(k, id);
@@ -846,7 +857,7 @@ function chaseMissingDocsWA(cid) {
   if (!c) return;
   const missing = (c.clientTasks || []).filter((t) => !t.done).map((t) => `• ${t.text}`);
   const msg = missing.length
-    ? `Hola ${c.contacto || ""}, buen día. Te saluda Emmanuel de *SOLFICAD*. Para entregar a tiempo tu **Pre-Cierre del Día 10** de *${c.empresa}* (${state.currentMonth}), solo nos falta recibir:\n\n${missing.join("\n")}\n\nCuando puedas compártemelos por aquí. ¡Muchas gracias!`
+    ? `Hola ${c.contacto || ""}, buen día. Te saluda Emmanuel de *SOLFICAD*. Para entregar a tiempo tu *Pre-Cierre del Día 10* de *${c.empresa}* (${state.currentMonth}), solo nos falta recibir:\n\n${missing.join("\n")}\n\nCuando puedas compártemelos por aquí. ¡Muchas gracias!`
     : `Hola ${c.contacto || ""}, buen día. Confirmamos que ya recibimos toda la documentación de *${c.empresa}* para tu cierre de ${state.currentMonth}. Seguimos avanzando con tu Pre-Cierre Día 10.`;
   openWa(c.telefono, msg);
 }
@@ -935,6 +946,7 @@ $("mxNewClientBtn")?.addEventListener("click", openClientModal);
 $("mxNewMonthBtn")?.addEventListener("click", () => {
   if (!confirm("¿Archivar el cierre actual en el historial de cada cliente y reiniciar la Matriz Mensual para el nuevo mes?")) return;
   const prevMonth = state.currentMonth;
+  const nextMonth = new Date().toLocaleDateString("es-MX", { month: "long", year: "numeric" });
   state.clients.forEach((c) => {
     if (!isActiveClient(c)) return;
     const pc = c.precierre || {};
@@ -949,26 +961,37 @@ $("mxNewMonthBtn")?.addEventListener("click", () => {
       iguala: Number(c.iguala) || 0
     });
     if (c.monthlyHistory.length > 24) c.monthlyHistory = c.monthlyHistory.slice(0, 24);
-    if (c.precierre && pcTotal > 0) c.precierre.impuestoMesAnterior = pcTotal;
+    c.precierre = {
+      periodo: nextMonth,
+      ingresos: 0,
+      gastos: 0,
+      isr: 0,
+      iva: 0,
+      retenciones: 0,
+      isnImss: 0,
+      impuestoMesAnterior: pcTotal > 0 ? pcTotal : (Number(pc.impuestoMesAnterior) || 0),
+      estatusImssIsn: pc.estatusImssIsn || "Al corriente",
+      carpetaEntregada: "En integración (entrega Día 15)",
+      notaLuisManuel: "",
+      notas: ""
+    };
     c.matrix = freshMatrix();
     c.clientTasks = freshClientTasks();
   });
-  state.currentMonth = new Date().toLocaleDateString("es-MX", { month: "long", year: "numeric" });
-  state.clients.forEach((c) => {
-    if (isActiveClient(c) && c.precierre) c.precierre.periodo = state.currentMonth;
-  });
-  pushFeed("system", "📅 Nuevo ciclo mensual iniciado", `Se archivó ${prevMonth} en el historial de clientes activos.`, "");
+  state.currentMonth = nextMonth;
+  pushFeed("system", "📅 Nuevo ciclo mensual iniciado", `Se archivó ${prevMonth} en el historial y se reiniciaron cifras del Día 10.`, "");
   persist();
   renderMatrix();
   toast(`Historial de ${prevMonth} guardado. Nuevo ciclo: ${state.currentMonth}.`);
 });
 
 $("mxExportCsvBtn")?.addEventListener("click", () => {
-  const headers = ["Empresa", "RFC", "Regimen", "Socio", "Avance%", ...MATRIX_COLS.map((c) => c.label), "Iguala"];
+  const headers = ["Empresa", "RFC", "Regimen", "Estatus", "Socio", "Avance%", ...MATRIX_COLS.map((c) => c.label), "Iguala"];
   const rows = state.clients.map((c) => [
     `"${(c.empresa || "").replace(/"/g, '""')}"`,
     c.rfc || "",
     c.regimen || "",
+    isActiveClient(c) ? "Activo" : "Inactivo",
     c.assignee || "",
     `${clientProgressPct(c)}%`,
     ...MATRIX_COLS.map((col) => (c.matrix || {})[col.key] || "pendiente"),
@@ -1002,7 +1025,7 @@ function renderClients360() {
     const pct = clientProgressPct(c);
     const dosDone = (c.dossier || []).filter((d) => d.done).length;
     const dosTot = (c.dossier || []).length || 1;
-    const opCls = c.opinion32d === "Positiva" ? "exp-ok" : "exp-warn";
+    const opCls = c.opinion32d === "Positiva" ? "exp-ok" : c.opinion32d === "Negativa" ? "exp-bad" : "exp-warn";
     return `
       <article class="client-card" ${isActiveClient(c) ? "" : `style="opacity:0.68;"`}>
         <div class="cc-top">
@@ -1976,6 +1999,7 @@ function openConvertValidationModal(p) {
 
     const newCli = {
       id: store.uid("cli"),
+      status: "activo",
       empresa: p.empresa,
       contacto: p.contacto,
       telefono: p.telefono,
@@ -1998,7 +2022,20 @@ function openConvertValidationModal(p) {
       matrix: mx,
       clientTasks: freshClientTasks(),
       dossier,
-      precierre: { periodo: state.currentMonth, ingresos: 0, gastos: 0, isr: 0, iva: 0, retenciones: 0, isnImss: 0, notas: "" },
+      precierre: {
+        periodo: state.currentMonth,
+        ingresos: 0,
+        gastos: 0,
+        isr: 0,
+        iva: 0,
+        retenciones: 0,
+        isnImss: 0,
+        impuestoMesAnterior: 0,
+        estatusImssIsn: "Al corriente",
+        carpetaEntregada: "En integración (entrega Día 15)",
+        notaLuisManuel: "",
+        notas: ""
+      },
       payments: pays
     };
 
@@ -2287,6 +2324,7 @@ $("qSaveLinkBtn")?.addEventListener("click", () => {
   if (!target) {
     target = { id: store.uid("p"), empresa, contacto: atencion, telefono: "", igHandle: "", fbHandle: "", giro: "", temp: "caliente", touchStep: 2, lostReason: "", origen: "Web", canal: "WhatsApp", regimen: $("qRegimen").value, empleados: $("qEmpleados").value.trim(), etapa: "Cotizado", igualaEst: iguala, folio, nextFollowUp: offsetIso(3), followUpLabel: "Seg. Día 3", voboLuis: false, voboNota: "", createdAt: todayIso(), messages: [], notes: [] };
     state.prospects.unshift(target); linkedProspectId = target.id;
+    executeRobots(getEnterpriseCtx(), "crm:Cotizado", target);
   } else {
     target.folio = folio; target.igualaEst = iguala;
     if (target.etapa !== "Cerrado" && target.etapa !== "Cotizado") {
@@ -2329,11 +2367,21 @@ $("qSaveLinkBtn")?.addEventListener("click", () => {
   toast(`Folio ${folio} guardado y ligado a ${target.empresa}`);
 });
 $("qPrintBtn")?.addEventListener("click", () => {
-  document.body.classList.remove("printing-precierre");
+  document.body.classList.remove("printing-precierre", "printing-contract");
   const prev = document.title;
   document.title = `${$("qFolio").value.trim()}_${($("qEmpresa").value.trim() || "SOLFICAD").replace(/\s+/g, "_")}`;
+  let restored = false;
+  const restoreTitle = () => {
+    if (restored) return;
+    restored = true;
+    document.title = prev;
+    window.removeEventListener("afterprint", restoreTitle);
+  };
+  window.addEventListener("afterprint", restoreTitle);
   window.print();
-  setTimeout(() => { document.title = prev; }, 400);
+  setTimeout(() => {
+    if (!window.matchMedia || !window.matchMedia("print").matches) restoreTitle();
+  }, 30000);
 });
 $("qCopyWaBtn")?.addEventListener("click", async () => {
   const msg = `Hola ${$("qAtencion").value.trim() || ""}, le saludo de *SOLFICAD*.\nLe comparto la propuesta formal para *${$("qEmpresa").value.trim() || "su empresa"}* (Folio *${$("qFolio").value.trim()}*): ${mxn($("qIguala").value, 2)} MXN ${$("qIva").value}.\n— 33 2620 7908`;
@@ -2449,14 +2497,19 @@ function renderInbox() {
     return;
   }
 
-  if (!activeInboxId && state.prospects.length) activeInboxId = state.prospects[0].id;
+  if (!state.prospects.some((x) => x.id === activeInboxId)) {
+    activeInboxId = state.prospects[0]?.id || null;
+  }
   $("inboxThreads").innerHTML = state.prospects.length ? state.prospects.map((p) => {
     const last = (p.messages || [])[p.messages.length - 1];
     return `<div class="thread-item ${p.id === activeInboxId ? "active" : ""}" data-thread="${esc(p.id)}"><div class="thread-top"><strong>${esc(p.empresa)}</strong><span class="orig-tag orig-${esc(p.canal || p.origen)}">${esc(p.canal || p.origen)}</span></div><span class="thread-last">${esc(last ? last.text : "Sin mensajes")}</span></div>`;
   }).join("") : `<div style="padding:20px;color:var(--muted);text-align:center;">Sin conversaciones.</div>`;
   $("inboxThreads").querySelectorAll("[data-thread]").forEach((el) => el.onclick = () => { activeInboxId = el.dataset.thread; renderInbox(); });
   const p = state.prospects.find((x) => x.id === activeInboxId);
-  if (!p) return;
+  if (!p) {
+    $("inboxChat").innerHTML = `<div class="chat-empty">Selecciona una conversación o agrega un prospecto en <strong>CRM Ventas</strong>.</div>`;
+    return;
+  }
   const links = buildSocialLinks(p);
   $("inboxChat").innerHTML = `
     <div class="chat-head" style="flex-wrap:wrap;gap:8px;">
@@ -2701,7 +2754,7 @@ async function bootFirebaseIfConfigured() {
           remotePre.forEach((x) => { if (!localIds.has(x.id)) merged.push(x); });
           remoteState.preProspects = merged;
         }
-        state = remoteState;
+        state = store.hydrate(remoteState);
         store.save(state);
         $("qFolio").value = store.formatFolio(state.nextSeq || 1);
         renderQuoteHistory();
@@ -2728,11 +2781,25 @@ async function bootFirebaseIfConfigured() {
   }
 }
 $("saveSettingsBtn")?.addEventListener("click", () => {
-  state.settings.papaShare = Number($("setPapa").value) || 70;
-  state.settings.emmanuelShare = Number($("setEmmanuel").value) || 30;
-  state.settings.emmanuelGoal = Number($("setGoal").value) || 6000;
+  const papaRaw = Number($("setPapa").value);
+  const emmRaw = Number($("setEmmanuel").value);
+  const goalRaw = Number($("setGoal").value);
+  const papa = Number.isFinite(papaRaw) ? papaRaw : 70;
+  const emm = Number.isFinite(emmRaw) ? emmRaw : 30;
+  const goal = Number.isFinite(goalRaw) && goalRaw >= 0 ? goalRaw : 6000;
+  if (papa < 0 || emm < 0 || Math.round(papa + emm) !== 100) {
+    $("setFeedback").textContent = `⚠ Los porcentajes deben sumar 100% (actual: ${papa + emm}%).`;
+    toast("Ajusta los porcentajes para que sumen 100%.");
+    return;
+  }
+  state.settings.papaShare = papa;
+  state.settings.emmanuelShare = emm;
+  state.settings.emmanuelGoal = goal;
   persist();
-  $("setFeedback").textContent = "✓ Guardado.";
+  if (activeView === "hoy") renderHoy();
+  if (activeView === "analitica") renderAnalyticsView(getEnterpriseCtx());
+  $("setFeedback").textContent = `✓ Guardado (${papa}% / ${emm}%).`;
+  toast("Configuración actualizada.");
 });
 $("exportBackupBtn")?.addEventListener("click", () => {
   state.settings.lastBackupAt = todayIso();
@@ -2752,8 +2819,18 @@ $("importBackupInput")?.addEventListener("change", (e) => {
     try {
       const p = JSON.parse(String(r.result));
       if (!p || !Array.isArray(p.clients)) throw new Error();
-      state = p; persist(); switchView(activeView); toast("Respaldo restaurado.");
-    } catch { toast("Archivo JSON inválido."); }
+      state = store.hydrate(p);
+      persist();
+      if ($("qFolio")) $("qFolio").value = store.formatFolio(state.nextSeq || 1);
+      renderQuoteHistory();
+      renderQuotePreview();
+      switchView(activeView);
+      toast("Respaldo restaurado y validado.");
+    } catch {
+      toast("Archivo JSON inválido.");
+    } finally {
+      e.target.value = "";
+    }
   };
   r.readAsText(file);
 });
@@ -2960,8 +3037,50 @@ function openClientModal() {
     e.preventDefault();
     const fd = new FormData(e.target);
     const ig = Number(fd.get("iguala")) || 0;
-    state.clients.unshift({ id: store.uid("cli"), empresa: String(fd.get("empresa")).trim(), contacto: String(fd.get("contacto") || "").trim(), telefono: String(fd.get("telefono") || "").trim(), rfc: String(fd.get("rfc") || "Pendiente").trim().toUpperCase(), regimen: String(fd.get("regimen")), giro: String(fd.get("giro") || "").trim(), etapa: ig >= 7500 ? "Etapa 03 · Dirección" : ig >= 4000 ? "Etapa 02 · Orden Integral" : "Etapa 01 · Cimientos", assignee: String(fd.get("assignee")), iguala: ig, empleados: 0, opinion32d: "Por revisar", buzonStatus: "Revisar mensaje", efirmaExp: String(fd.get("efirmaExp") || ""), csdExp: String(fd.get("csdExp") || ""), matrix: freshMatrix(), clientTasks: freshClientTasks(), dossier: freshDossier(), precierre: { periodo: state.currentMonth, ingresos: 0, gastos: 0, isr: 0, iva: 0, retenciones: 0, isnImss: 0, notas: "" }, payments: [] });
-    persist(); closeModal(); renderMatrix(); if (activeView === "clientes") renderClients360(); toast("Cliente agregado.");
+    const newCli = {
+      id: store.uid("cli"),
+      status: "activo",
+      empresa: String(fd.get("empresa")).trim(),
+      contacto: String(fd.get("contacto") || "").trim(),
+      telefono: String(fd.get("telefono") || "").trim(),
+      rfc: String(fd.get("rfc") || "Pendiente").trim().toUpperCase(),
+      regimen: String(fd.get("regimen")),
+      giro: String(fd.get("giro") || "").trim(),
+      etapa: ig >= 7500 ? "Etapa 03 · Dirección" : ig >= 4000 ? "Etapa 02 · Orden Integral" : "Etapa 01 · Cimientos",
+      assignee: String(fd.get("assignee")),
+      iguala: ig,
+      empleados: 0,
+      opinion32d: "Por revisar",
+      buzonStatus: "Revisar mensaje",
+      efirmaExp: String(fd.get("efirmaExp") || ""),
+      csdExp: String(fd.get("csdExp") || ""),
+      matrix: freshMatrix(),
+      clientTasks: freshClientTasks(),
+      dossier: freshDossier(),
+      precierre: {
+        periodo: state.currentMonth,
+        ingresos: 0,
+        gastos: 0,
+        isr: 0,
+        iva: 0,
+        retenciones: 0,
+        isnImss: 0,
+        impuestoMesAnterior: 0,
+        estatusImssIsn: "Al corriente",
+        carpetaEntregada: "En integración (entrega Día 15)",
+        notaLuisManuel: "",
+        notas: ""
+      },
+      payments: []
+    };
+    state.clients.unshift(newCli);
+    pushFeed("system", "🏢 Nuevo cliente dado de alta", `${newCli.empresa} (${mxn(ig)} + IVA)`, `client:${newCli.id}`);
+    persist();
+    closeModal();
+    if (activeView === "hoy") renderHoy();
+    if (activeView === "matriz") renderMatrix();
+    if (activeView === "clientes") renderClients360();
+    toast("Cliente agregado.");
   };
 }
 
