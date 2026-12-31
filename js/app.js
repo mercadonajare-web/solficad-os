@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=310";
+} from "./store.js?v=311";
 
 import {
   executeRobots,
@@ -34,17 +34,18 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=310";
+} from "./modules-enterprise.js?v=311";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=310";
-import { initCopilot } from "./module-copilot.js?v=310";
+import { renderProspeccionView } from "./module-prospeccion.js?v=311";
+import { initCopilot } from "./module-copilot.js?v=311";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=311";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=310";
+} from "./firebase-config.js?v=311";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -56,7 +57,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=310";
+} from "./cloud-firebase.js?v=311";
 
 let state = store.load();
 let activeView = "hoy";
@@ -1184,7 +1185,23 @@ function renderC360Body(c) {
   } else if (activeC360Tab === "expediente") {
     c.dossier = c.dossier || freshDossier();
     const done = c.dossier.filter((d) => d.done).length;
+    const isSigned = Boolean(c.contractSigned);
     body.innerHTML = `
+      <div class="drawer-sec contract-gate-box ${isSigned ? "is-signed" : ""}">
+        <div class="cg-head">
+          <span class="q-sec-lbl" style="margin:0;">Carta de Servicios / Contrato Base</span>
+          <span class="contract-pill ${isSigned ? "contract-pill-signed" : "contract-pill-pending"}">${isSigned ? "Firmado ✓" : "Pendiente"}</span>
+        </div>
+        <p style="margin:0;font-size:0.77rem;color:var(--ink);">
+          ${isSigned
+            ? `Firmada el <strong>${esc(c.contractSignedDate || "—")}</strong>${c.contractRef ? ` · ${esc(c.contractRef)}` : ""}${c.folio ? ` · Folio <span class="mono-num">${esc(c.folio)}</span>` : ""}`
+            : "Genera la Carta de Servicios con los datos fiscales de este cliente y marca la firma al recibirla."}
+        </p>
+        <div class="btn-pair">
+          <button type="button" class="btn btn-outline btn-sm" id="c360ContractPdfBtn">📄 Ver / Imprimir Contrato PDF</button>
+          ${!isSigned ? `<button type="button" class="btn btn-sage btn-sm" id="c360MarkSignedBtn">✓ Marcar Firmado</button>` : ""}
+        </div>
+      </div>
       <div class="sec-rule-note"><strong>Resguardo de credenciales:</strong> Nunca anotes contraseñas del SAT, e.firma ni CSD en texto plano aquí ni en hojas de cálculo.</div>
       <div class="drawer-sec">
         <span class="q-sec-lbl">Expediente Base (${done} de ${c.dossier.length} completos)</span>
@@ -1198,6 +1215,18 @@ function renderC360Body(c) {
         </div>
       </div>
     `;
+    $("c360ContractPdfBtn").onclick = () => openContractModal(c, "client");
+    $("c360MarkSignedBtn")?.addEventListener("click", () => {
+      c.contractSigned = true;
+      c.contractSignedDate = todayIso();
+      const cartaItem = (c.dossier || []).find((d) => /carta de servicios/i.test(d.text));
+      if (cartaItem) cartaItem.done = true;
+      pushFeed("system", "✍ Carta de Servicios marcada firmada", `${c.empresa}`, `client:${c.id}`);
+      persist();
+      renderC360Body(c);
+      if (activeView === "clientes") renderClients360();
+      toast("Contrato marcado como firmado.");
+    });
     body.querySelectorAll("[data-dos]").forEach((cb) => {
       cb.onchange = () => {
         const d = c.dossier.find((x) => x.id === cb.dataset.dos);
@@ -1532,6 +1561,11 @@ function openDrawer(pid) {
   $("drNextDate").value = p.nextFollowUp || "";
   $("drVoboCheck").checked = Boolean(p.voboLuis);
   $("drVoboNota").value = p.voboNota || "";
+  $("drContractSigned").checked = Boolean(p.contractSigned);
+  $("drContractDate").value = p.contractSignedDate || "";
+  $("drContractRef").value = p.contractRef || "";
+  $("drFirstPayCheck").checked = Boolean(p.firstPaymentConfirmed);
+  syncDrawerContractUI(p);
   $("drNewNote").value = "";
 
   $("drStagePills").innerHTML = STAGES.map((st) => `<button type="button" class="st-chip ${p.etapa === st.id ? "active" : ""}" data-dr-stage="${st.id}">${st.label}</button>`).join("");
@@ -1620,6 +1654,11 @@ $("drSaveBtn")?.addEventListener("click", () => {
   p.nextFollowUp = $("drNextDate").value;
   p.voboLuis = $("drVoboCheck").checked;
   p.voboNota = $("drVoboNota").value.trim();
+  p.contractSigned = $("drContractSigned").checked;
+  p.contractSignedDate = $("drContractDate").value;
+  p.contractRef = $("drContractRef").value.trim();
+  p.firstPaymentConfirmed = $("drFirstPayCheck").checked;
+  syncDrawerContractUI(p);
   persist();
   closeDrawer();
   renderCRM();
@@ -1649,29 +1688,280 @@ $("drQuoteBtn")?.addEventListener("click", () => {
   closeDrawer();
   switchView("cotizador");
 });
+function syncDrawerContractUI(p) {
+  const pill = $("drContractPill");
+  const box = $("drContractBox");
+  if (!pill || !box) return;
+  const signed = Boolean(p?.contractSigned);
+  const generated = Boolean(p?.contractGeneratedAt);
+  box.classList.toggle("is-signed", signed);
+  if (signed) {
+    pill.textContent = "Firmado ✓";
+    pill.className = "contract-pill contract-pill-signed";
+  } else if (generated) {
+    pill.textContent = "Generado · falta firma";
+    pill.className = "contract-pill contract-pill-gen";
+  } else {
+    pill.textContent = "Pendiente";
+    pill.className = "contract-pill contract-pill-pending";
+  }
+}
+
+function openContractModal(entity, kind = "prospect") {
+  if (!entity) return;
+  const d = getContractData(entity);
+  $("modalTitle").textContent = "Carta de Servicios / Contrato Base PDF";
+  $("modalForm").innerHTML = `
+    <p style="margin:0;font-size:0.78rem;color:var(--muted);">Revisa los datos antes de imprimir las <strong>2 páginas tamaño carta</strong> con las 6 cláusulas oficiales, firmas de Luis Manuel, Emmanuel y el cliente, y sello SOLFICAD.</p>
+    <div class="form-row">
+      <label>Razón social o nombre *<input name="razonSocial" required value="${esc(d.razonSocial)}" /></label>
+      <label>RFC<input name="rfc" value="${esc(d.rfc)}" placeholder="XAXX010101000" /></label>
+    </div>
+    <div class="form-row">
+      <label>Contacto / Rep. legal *<input name="contacto" required value="${esc(d.contacto)}" /></label>
+      <label>Folio vinculado<input name="folio" value="${esc(d.folio)}" placeholder="SOL-2026-001" /></label>
+    </div>
+    <div class="form-row">
+      <label>Régimen fiscal
+        <select name="regimen">
+          ${["Persona Moral (S.A. / S. de R.L. / S.A.S.)", "Persona Física con Actividad Empresarial", "RESICO", "Alta nueva / Por definir"].map((r) => `<option ${d.regimen === r || (d.regimen.includes("Moral") && r.includes("Moral")) || (d.regimen.includes("PFAE") && r.includes("Empresarial")) ? "selected" : ""}>${r}</option>`).join("")}
+        </select>
+      </label>
+      <label>Etapa contratada
+        <select name="etapa">
+          ${["Etapa 01 · RESICO", "Etapa 02 · Orden Integral", "Etapa 03 · Dirección", "Regularización SAT"].map((et) => `<option ${d.etapa === et ? "selected" : ""}>${et}</option>`).join("")}
+        </select>
+      </label>
+    </div>
+    <div class="form-row">
+      <label>Iguala mensual ($ MXN + IVA)<input name="iguala" type="number" min="0" step="100" value="${esc(d.iguala)}" /></label>
+      <label>Fecha de inicio<input name="fechaInicio" type="date" value="${esc(d.fechaInicio)}" /></label>
+    </div>
+    <div class="form-row">
+      <label>Máx. empleados incluidos<input name="maxEmpleados" type="number" min="0" value="${esc(d.maxEmpleados)}" /></label>
+      <label>Máx. CFDI / mes<input name="maxCfdi" type="number" min="0" value="${esc(d.maxCfdi)}" /></label>
+    </div>
+    <div class="drawer-sec">
+      <span class="q-sec-lbl">Cláusula 1 · Frentes incluidos en este contrato</span>
+      <div class="ct-scope-checks">
+        ${DEFAULT_CONTRACT_SCOPES.map((s) => `<label><input type="checkbox" name="scope_${s.key}" ${d.scopes[s.key] ? "checked" : ""} /><span><strong>${esc(s.title)}</strong></span></label>`).join("")}
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="mCancelBtn">Cancelar</button>
+      <button type="submit" class="btn btn-terra">📄 Generar e Imprimir PDF (2 pág.)</button>
+    </div>
+  `;
+  $("modalBackdrop").classList.remove("is-hidden");
+  $("mCancelBtn").onclick = closeModal;
+  $("modalForm").onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const updated = {
+      razonSocial: String(fd.get("razonSocial") || "").trim(),
+      rfc: String(fd.get("rfc") || "Por capturar").trim().toUpperCase(),
+      contacto: String(fd.get("contacto") || "").trim(),
+      folio: String(fd.get("folio") || "SOL-2026-___").trim(),
+      regimen: String(fd.get("regimen") || ""),
+      etapa: String(fd.get("etapa") || "Etapa 02 · Orden Integral"),
+      iguala: Number(fd.get("iguala")) || 0,
+      fechaInicio: String(fd.get("fechaInicio") || todayIso()),
+      maxEmpleados: String(fd.get("maxEmpleados") || "5"),
+      maxCfdi: String(fd.get("maxCfdi") || "150"),
+      scopes: {
+        fiscal: fd.get("scope_fiscal") === "on",
+        contable: fd.get("scope_contable") === "on",
+        admin: fd.get("scope_admin") === "on",
+        nomina: fd.get("scope_nomina") === "on"
+      }
+    };
+    entity.contract = updated;
+    entity.contractGeneratedAt = todayIso();
+    if (updated.rfc && updated.rfc !== "POR CAPTURAR") entity.rfc = updated.rfc;
+    pushFeed("system", "📄 Carta de Servicios generada", `${updated.razonSocial} · ${updated.folio}`, kind === "client" ? `client:${entity.id}` : `prospect:${entity.id}`);
+    persist();
+    if (kind === "prospect" && activeProspectId === entity.id) syncDrawerContractUI(entity);
+    if (kind === "client" && activeClientId === entity.id) renderC360Body(entity);
+    closeModal();
+    printContractPDF(updated);
+    toast("Abriendo vista previa del contrato (2 páginas).");
+  };
+}
+
+function openConvertValidationModal(p) {
+  if (!p) return;
+  const isSigned = Boolean(p.contractSigned);
+  $("modalTitle").textContent = "Validación Obligatoria · Alta de Cliente";
+  $("modalForm").innerHTML = `
+    <p style="margin:0;font-size:0.79rem;color:var(--muted);">Antes de pasar <strong>${esc(p.empresa)}</strong> a <strong>Clientes 360°</strong>, confirma que el contrato base ya está firmado por el cliente.</p>
+
+    <div class="contract-val-alert ${isSigned ? "is-ok" : ""}" id="valGateAlert">
+      <strong id="valGateHeadline">${isSigned ? "✓ Contrato validado — listo para dar de alta" : "🔒 Alta bloqueada: falta confirmar contrato firmado"}</strong>
+      <span id="valGateSub">${isSigned ? "El expediente se creará con la Carta de Servicios marcada como firmada." : "Marca la casilla de abajo para habilitar el botón de alta."}</span>
+    </div>
+
+    <div class="drawer-sec">
+      <div class="cg-head">
+        <span class="q-sec-lbl" style="margin:0;">Paso 1 · Obligatorio</span>
+        <button type="button" class="btn btn-outline btn-sm" id="valGenContractBtn">📄 Generar Contrato PDF</button>
+      </div>
+      <label class="vobo-check"><input type="checkbox" id="valContractSigned" ${isSigned ? "checked" : ""} /><span><strong>Confirmo que el cliente ya firmó la Carta de Servicios / Contrato Base</strong></span></label>
+      <div class="form-row">
+        <label>Fecha de firma<input type="date" id="valContractDate" value="${esc(p.contractSignedDate || todayIso())}" /></label>
+        <label>Referencia / resguardo<input type="text" id="valContractRef" value="${esc(p.contractRef || "")}" placeholder="Ej. Firmado en oficina / PDF WA" /></label>
+      </div>
+    </div>
+
+    <div class="drawer-sec">
+      <span class="q-sec-lbl">Paso 2 · VoBo y Datos iniciales</span>
+      <label class="vobo-check"><input type="checkbox" id="valVoboCheck" ${p.voboLuis ? "checked" : ""} /><span>VoBo Técnico de Luis Manuel Mercado (recomendado)</span></label>
+      <div class="form-row">
+        <label>RFC del cliente<input type="text" id="valRfc" value="${esc(p.rfc || p.contract?.rfc || "")}" placeholder="Opcional si aún falta CSF" /></label>
+        <label style="justify-content:center;" class="vobo-check"><input type="checkbox" id="valFirstPay" ${p.firstPaymentConfirmed ? "checked" : ""} /><span>1er mes / anticipo confirmado</span></label>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="mCancelBtn">Cancelar</button>
+      <button type="submit" class="btn btn-sage" id="valConfirmConvertBtn" ${isSigned ? "" : "disabled"}>✓ Confirmar Alta en Clientes 360°</button>
+    </div>
+  `;
+  $("modalBackdrop").classList.remove("is-hidden");
+  $("mCancelBtn").onclick = closeModal;
+
+  $("valGenContractBtn").onclick = () => {
+    p.contractSigned = $("valContractSigned").checked;
+    p.contractSignedDate = $("valContractDate").value;
+    p.contractRef = $("valContractRef").value.trim();
+    p.voboLuis = $("valVoboCheck").checked;
+    p.firstPaymentConfirmed = $("valFirstPay").checked;
+    if ($("valRfc").value.trim()) p.rfc = $("valRfc").value.trim().toUpperCase();
+    openContractModal(p, "prospect");
+  };
+
+  const syncGate = () => {
+    const ok = $("valContractSigned").checked;
+    $("valConfirmConvertBtn").disabled = !ok;
+    $("valGateAlert").classList.toggle("is-ok", ok);
+    $("valGateHeadline").textContent = ok ? "✓ Contrato validado — listo para dar de alta" : "🔒 Alta bloqueada: falta confirmar contrato firmado";
+    $("valGateSub").textContent = ok ? "El expediente se creará con la Carta de Servicios marcada como firmada." : "Marca la casilla de abajo para habilitar el botón de alta.";
+  };
+  $("valContractSigned").addEventListener("change", syncGate);
+
+  $("modalForm").onsubmit = (e) => {
+    e.preventDefault();
+    if (!$("valContractSigned").checked) {
+      toast("Debes confirmar el contrato firmado antes de dar de alta al cliente.");
+      return;
+    }
+    p.contractSigned = true;
+    p.contractSignedDate = $("valContractDate").value || todayIso();
+    p.contractRef = $("valContractRef").value.trim();
+    p.voboLuis = $("valVoboCheck").checked;
+    p.firstPaymentConfirmed = $("valFirstPay").checked;
+    const rfcVal = $("valRfc").value.trim().toUpperCase() || p.rfc || "Por capturar";
+    p.rfc = rfcVal;
+
+    const dossier = freshDossier();
+    const cartaItem = dossier.find((d) => /carta de servicios/i.test(d.text));
+    if (cartaItem) cartaItem.done = true;
+
+    const mx = freshMatrix();
+    const pays = [];
+    if (p.firstPaymentConfirmed) {
+      mx.cobro = "listo";
+      pays.unshift({
+        id: store.uid("pay"),
+        periodo: state.currentMonth,
+        monto: Number(p.igualaEst) || 0,
+        fecha: todayIso(),
+        nota: "1er mes / anticipo confirmado al dar de alta"
+      });
+    }
+
+    const newCli = {
+      id: store.uid("cli"),
+      empresa: p.empresa,
+      contacto: p.contacto,
+      telefono: p.telefono,
+      rfc: rfcVal,
+      regimen: p.regimen.includes("Moral") ? "Persona Moral" : p.regimen.includes("RESICO") ? "RESICO" : "PFAE",
+      giro: p.giro || "Nuevo cliente desde CRM",
+      etapa: p.igualaEst >= 7500 ? "Etapa 03 · Dirección" : p.igualaEst <= 2800 && p.igualaEst > 0 ? "Etapa 01 · RESICO" : "Etapa 02 · Orden Integral",
+      assignee: "Emmanuel",
+      iguala: Number(p.igualaEst) || 0,
+      empleados: parseInt(p.empleados, 10) || 0,
+      folio: p.folio || "",
+      contract: p.contract || null,
+      contractSigned: true,
+      contractSignedDate: p.contractSignedDate,
+      contractRef: p.contractRef,
+      opinion32d: "Por revisar",
+      buzonStatus: "Revisar mensaje",
+      efirmaExp: "",
+      csdExp: "",
+      matrix: mx,
+      clientTasks: freshClientTasks(),
+      dossier,
+      precierre: { periodo: state.currentMonth, ingresos: 0, gastos: 0, isr: 0, iva: 0, retenciones: 0, isnImss: 0, notas: "" },
+      payments: pays
+    };
+
+    state.clients.unshift(newCli);
+    p.etapa = "Cerrado";
+    pushFeed("crm", "🏆 Cliente dado de alta (contrato firmado ✓)", `${p.empresa}${p.contractRef ? ` · ${p.contractRef}` : ""}`, `client:${newCli.id}`);
+    executeRobots(getEnterpriseCtx(), "crm:Cerrado", p);
+    persist();
+    closeModal();
+    closeDrawer();
+    switchView("clientes");
+    openClient360(newCli.id, "expediente");
+    toast(`¡${p.empresa} dado de alta con contrato validado!`);
+  };
+}
+
+$("drContractBtn")?.addEventListener("click", () => {
+  const p = state.prospects.find((x) => x.id === activeProspectId);
+  if (!p) return;
+  p.empresa = $("drEmpresa").value.trim() || p.empresa;
+  p.contacto = $("drContacto").value.trim();
+  p.telefono = $("drTelefono").value.trim();
+  p.regimen = $("drRegimen").value;
+  p.igualaEst = Number($("drIguala").value) || 0;
+  p.empleados = $("drEmpleados").value.trim();
+  p.contractSigned = $("drContractSigned").checked;
+  p.contractSignedDate = $("drContractDate").value;
+  p.contractRef = $("drContractRef").value.trim();
+  p.firstPaymentConfirmed = $("drFirstPayCheck").checked;
+  openContractModal(p, "prospect");
+});
+$("drContractSigned")?.addEventListener("change", () => {
+  const p = state.prospects.find((x) => x.id === activeProspectId);
+  if (!p) return;
+  p.contractSigned = $("drContractSigned").checked;
+  if (p.contractSigned && !$("drContractDate").value) {
+    $("drContractDate").value = todayIso();
+  }
+  p.contractSignedDate = $("drContractDate").value;
+  syncDrawerContractUI(p);
+});
+
 $("drConvertBtn")?.addEventListener("click", () => {
   const p = state.prospects.find((x) => x.id === activeProspectId);
   if (!p) return;
-  const newCli = {
-    id: store.uid("cli"),
-    empresa: p.empresa, contacto: p.contacto, telefono: p.telefono,
-    rfc: "Por capturar", regimen: p.regimen.includes("Moral") ? "Persona Moral" : p.regimen.includes("RESICO") ? "RESICO" : "PFAE",
-    giro: "Nuevo cliente desde CRM", etapa: p.igualaEst >= 7500 ? "Etapa 03 · Dirección" : "Etapa 02 · Orden Integral",
-    assignee: "Emmanuel", iguala: Number(p.igualaEst) || 0, empleados: parseInt(p.empleados, 10) || 0,
-    opinion32d: "Por revisar", buzonStatus: "Revisar mensaje", efirmaExp: "", csdExp: "",
-    matrix: freshMatrix(), clientTasks: freshClientTasks(), dossier: freshDossier(),
-    precierre: { periodo: state.currentMonth, ingresos: 0, gastos: 0, isr: 0, iva: 0, retenciones: 0, isnImss: 0, notas: "" },
-    payments: []
-  };
-  state.clients.unshift(newCli);
-  p.etapa = "Cerrado";
-  pushFeed("crm", "🏆 Prospecto convertido a Cliente", `${p.empresa} dado de alta en Clientes 360°`, `client:${newCli.id}`);
-  executeRobots(getEnterpriseCtx(), "crm:Cerrado", p);
-  persist();
-  closeDrawer();
-  switchView("clientes");
-  openClient360(newCli.id, "fiscal");
-  toast(`¡${p.empresa} ahora está en Clientes 360°!`);
+  p.empresa = $("drEmpresa").value.trim() || p.empresa;
+  p.contacto = $("drContacto").value.trim();
+  p.telefono = $("drTelefono").value.trim();
+  p.regimen = $("drRegimen").value;
+  p.igualaEst = Number($("drIguala").value) || 0;
+  p.empleados = $("drEmpleados").value.trim();
+  p.voboLuis = $("drVoboCheck").checked;
+  p.voboNota = $("drVoboNota").value.trim();
+  p.contractSigned = $("drContractSigned").checked;
+  p.contractSignedDate = $("drContractDate").value;
+  p.contractRef = $("drContractRef").value.trim();
+  p.firstPaymentConfirmed = $("drFirstPayCheck").checked;
+  openConvertValidationModal(p);
 });
 
 function sendQuickReply(p, qr) {
