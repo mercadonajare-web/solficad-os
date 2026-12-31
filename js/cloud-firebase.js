@@ -18,6 +18,7 @@ let unsubAuth = null;
 let activeUser = null;
 let cloudSaveTimer = null;
 let saveErrorHandler = null;
+let lastLocalSavedAtMs = 0;
 
 async function loadFirebaseSdk() {
   if (!sdkPromise) {
@@ -120,8 +121,10 @@ export async function initFirebaseCloud(config, callbacks = {}) {
           return;
         }
         const data = snap.data() || {};
-        // Evitar eco de nuestras propias escrituras en esta pestaña
-        if (data.clientId !== SESSION_CLIENT_ID && data.state && typeof onWorkspaceUpdate === "function") {
+        // Evitar eco propio o sobrescribir con un snapshot más antiguo (concurrencia)
+        const remoteSavedAt = Number(data.state?._savedAtMs || 0);
+        const isStale = Boolean(remoteSavedAt && lastLocalSavedAtMs && remoteSavedAt < lastLocalSavedAtMs);
+        if (!isStale && data.clientId !== SESSION_CLIENT_ID && data.state && typeof onWorkspaceUpdate === "function") {
           onWorkspaceUpdate(data.state, data.updatedBy || "");
         }
         startLeadsListener();
@@ -211,6 +214,7 @@ function utf8ByteLen(str) {
 
 function prepareCloudState(rawState) {
   const clone = JSON.parse(JSON.stringify(rawState || {}));
+  const nowMs = Date.now();
   const rawPre = Array.isArray(clone.preProspects) ? clone.preProspects : [];
   const totalCount = rawPre.length;
   const compacted = rawPre.map(compactPreProspect);
@@ -218,9 +222,10 @@ function prepareCloudState(rawState) {
   clone._cloudPreTrimmed = false;
   clone._cloudPreSynced = compacted.length;
   clone._cloudPreTotal = totalCount;
+  clone._savedAtMs = nowMs;
 
   if (utf8ByteLen(JSON.stringify(clone)) <= MAX_CLOUD_JSON_BYTES) {
-    return { payload: clone, trimmed: false, syncedCount: compacted.length, totalCount };
+    return { payload: clone, trimmed: false, syncedCount: compacted.length, totalCount, savedAtMs: nowMs };
   }
 
   // Ordenar priorizando empresas contactables / avanzadas antes de recortar para la nube
@@ -243,7 +248,8 @@ function prepareCloudState(rawState) {
   clone.preProspects = prioritized.slice(0, best);
   clone._cloudPreSynced = best;
   clone._cloudPreTotal = totalCount;
-  return { payload: clone, trimmed: true, syncedCount: best, totalCount };
+  clone._savedAtMs = nowMs;
+  return { payload: clone, trimmed: true, syncedCount: best, totalCount, savedAtMs: nowMs };
 }
 
 export async function saveWorkspaceToCloud(state) {
@@ -251,7 +257,8 @@ export async function saveWorkspaceToCloud(state) {
   clearTimeout(cloudSaveTimer);
   try {
     const { fsMod } = await loadFirebaseSdk();
-    const { payload, trimmed, syncedCount, totalCount } = prepareCloudState(state);
+    const { payload, trimmed, syncedCount, totalCount, savedAtMs } = prepareCloudState(state);
+    lastLocalSavedAtMs = savedAtMs;
     const wsRef = fsMod.doc(dbInstance, "solficad_workspaces", "main");
     await fsMod.setDoc(
       wsRef,
@@ -266,6 +273,7 @@ export async function saveWorkspaceToCloud(state) {
     state._cloudPreTrimmed = trimmed;
     state._cloudPreSynced = syncedCount;
     state._cloudPreTotal = totalCount;
+    state._savedAtMs = savedAtMs;
     return true;
   } catch (err) {
     if (typeof saveErrorHandler === "function") {
