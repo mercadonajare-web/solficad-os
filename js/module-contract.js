@@ -18,7 +18,8 @@ const mxn = (n) =>
     maximumFractionDigits: 2
   });
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const fmtLocalIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayIso = () => fmtLocalIso(new Date());
 
 export const DEFAULT_CONTRACT_SCOPES = [
   {
