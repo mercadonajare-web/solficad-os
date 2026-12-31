@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#102132" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SOLFICAD OS — Despacho Contable, Prospección y CRM</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ========== PANTALLA DE ACCESO PRIVADO (SOLO CUANDO FIREBASE ESTÁ ACTIVO) ========== -->
+  <div class="auth-gate is-hidden no-print" id="authGate" aria-label="Inicio de sesión privado">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="assets/icon.svg" alt="SOLFICAD" class="auth-logo" />
+        <div>
+          <span class="eyebrow">Acceso Privado · Fase 2B</span>
+          <h1>SOLFICAD OS</h1>
+        </div>
+      </div>
+      <p class="auth-sub">Luis Manuel y Emmanuel Mercado · Sincronización en vivo entre PC y celular.</p>
+      <form id="authForm" class="auth-form">
+        <label>Correo electrónico<input type="email" id="authEmail" required autocomplete="username" placeholder="solficad@gmail.com" /></label>
+        <label>Contraseña<input type="password" id="authPassword" required autocomplete="current-password" placeholder="••••••••" /></label>
+        <p class="auth-err is-hidden" id="authError"></p>
+        <button type="submit" class="btn btn-terra btn-full" id="authSubmitBtn">Entrar al Despacho</button>
+      </form>
+      <button type="button" class="auth-bypass-btn" id="authBypassLocalBtn">Continuar solo en modo local (esta PC)</button>
+    </div>
+  </div>
+
+  <div class="os-shell">
+    <!-- ========== SIDEBAR ESCRITORIO ========== -->
+    <aside class="os-sidebar no-print" aria-label="Navegación SOLFICAD OS">
+      <div class="brand-lockup">
+        <img src="assets/icon.svg" alt="SOLFICAD" class="brand-icon" />
+        <div>
+          <strong class="brand-word">SOLFICAD</strong>
+          <span class="brand-sub">OS · v3.2</span>
+        </div>
+      </div>
+
+      <nav class="side-nav">
+        <span class="nav-group-lbl">Operación</span>
+        <button type="button" class="nav-btn active" data-view="hoy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Mi Día</span>
+          <em class="nav-badge" id="badgeHoy">0</em>
+        </button>
+        <button type="button" class="nav-btn" data-view="tareas">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          <span>Tareas</span>
+          <em class="nav-badge nav-badge-soft" id="badgeTareas">0</em>
+        </button>
+        <button type="button" class="nav-btn" data-view="calendario">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          <span>Calendario</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="matriz">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+          <span>Matriz Mensual</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="clientes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 11h1M14 11h1M9 15h1M14 15h1"/></svg>
+          <span>Clientes 360°</span>
+        </button>
+
+        <span class="nav-group-lbl">Comercial &amp; BI</span>
+        <button type="button" class="nav-btn" data-view="prospeccion">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M11 8v6M8 11h6"/></svg>
+          <span>Prospección</span>
+          <em class="nav-badge nav-badge-soft" id="badgeProspeccion">0</em>
+        </button>
+        <button type="button" class="nav-btn" data-view="crm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/></svg>
+          <span>CRM Ventas</span>
+          <em class="nav-badge nav-badge-soft" id="badgeCrm">0</em>
+        </button>
+        <button type="button" class="nav-btn" data-view="robots">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          <span>Robots</span>
+          <em class="nav-badge nav-badge-soft" id="badgeRobots">0</em>
+        </button>
+        <button type="button" class="nav-btn" data-view="cotizador">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+          <span>Cotizador PDF</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="bandeja">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Bandeja</span>
+          <em class="nav-badge nav-badge-soft" id="badgeBandeja">0</em>
+        </button>
+        <button type="button" class="nav-btn" data-view="analitica">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+          <span>Analítica</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="ajustes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Ajustes</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-sync-card">
+        <span class="sync-dot" id="syncStatusDot"></span>
+        <div style="flex:1;min-width:0;">
+          <strong id="syncStatusTitle">Modo local v3.2</strong>
+          <small id="syncStatusSub">Prospección Ética · Listo para Fase 2B</small>
+        </div>
+        <button type="button" class="btn-sync-logout is-hidden" id="cloudSignOutBtn" title="Cerrar sesión de la nube">Salir</button>
+      </div>
+
+      <div class="sidebar-goal">
+        <div class="goal-top">
+          <span>Meta Emmanuel (30%)</span>
+          <strong id="sideGoalPct">0%</strong>
+        </div>
+        <div class="goal-bar"><div class="goal-fill" id="sideGoalFill"></div></div>
+        <small id="sideGoalText">$0 / $6,000 MXN</small>
+      </div>
+    </aside>
+
+    <!-- ========== CONTENIDO PRINCIPAL ========== -->
+    <main class="os-main">
+      <!-- Topbar universal escritorio (estilo Bitrix24) -->
+      <header class="os-topbar no-print" aria-label="Barra superior universal">
+        <div class="global-search-wrap">
+          <svg class="gs-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="search" id="globalSearchInput" placeholder="Buscar cliente, RFC, prospecto, tarea o cita... (Ctrl+K)" autocomplete="off" />
+          <kbd class="gs-kbd">Ctrl K</kbd>
+          <div class="global-search-results is-hidden" id="globalSearchResults"></div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="live-timer-pill is-hidden" id="liveTimerPill" title="Clic para pausar y guardar tiempo">
+            <span class="timer-dot"></span>
+            <span class="timer-lbl" id="liveTimerLabel">Tarea</span>
+            <strong class="mono-num" id="liveTimerClock">00:00:00</strong>
+            <span class="timer-stop">■</span>
+          </button>
+
+          <button type="button" class="btn btn-outline btn-sm" id="openFeedBtn" title="Feed de Actividad en vivo">
+            Actividad <em class="feed-pill-count" id="feedCountBadge">0</em>
+          </button>
+
+          <div class="quick-create-wrap">
+            <button type="button" class="btn btn-terra btn-sm" id="quickCreateBtn">+ Crear ▾</button>
+            <div class="quick-create-menu is-hidden" id="quickCreateMenu">
+              <button type="button" data-qc="prospect">🎯 Nuevo Prospecto CRM</button>
+              <button type="button" data-qc="client">🏢 Nuevo Cliente Multi-RFC</button>
+              <button type="button" data-qc="task">✓ Nueva Tarea con cronómetro</button>
+              <button type="button" data-qc="event">📅 Nueva Cita / Recordatorio</button>
+              <button type="button" data-qc="robot">🤖 Nuevo Robot de Automatización</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Topbar móvil -->
+      <header class="mobile-topbar no-print">
+        <div class="brand-lockup-sm">
+          <img src="assets/icon.svg" alt="SOLFICAD" class="brand-icon-sm" />
+          <strong>SOLFICAD OS</strong>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm" id="mobileFeedBtn" style="padding:5px 8px;">Feed</button>
+          <button type="button" class="btn btn-terra btn-sm" id="mobileQuickAddBtn">+ Crear</button>
+        </div>
+      </header>
+
+      <!-- Menu móvil "Más" -->
+      <div class="more-sheet is-hidden no-print" id="mobileMoreMenu">
+        <button type="button" data-view="prospeccion">🔎 Prospección &amp; Bases</button>
+        <button type="button" data-view="calendario">📅 Calendario Fiscal</button>
+        <button type="button" data-view="clientes">🏢 Clientes 360°</button>
+        <button type="button" data-view="robots">🤖 Robots de Automatización</button>
+        <button type="button" data-view="analitica">📊 Analítica BI</button>
+        <button type="button" data-view="cotizador">📄 Cotizador PDF</button>
+        <button type="button" data-view="bandeja">💬 Bandeja Omnicanal</button>
+        <button type="button" data-view="ajustes">⚙️ Ajustes y Respaldos</button>
+      </div>
+
+      <!-- =============== VISTA 1: MI DÍA (ESTILO KARBON TRIAGE) =============== -->
+      <section class="os-view active" id="view-hoy">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow" id="hoyDateLabel">Centro de Mando · Guadalajara y Zapopan</span>
+            <h1>Mi Día</h1>
+          </div>
+          <div class="hdr-actions">
+            <button type="button" class="btn btn-outline" id="hoyGoMatrixBtn">Ver Matriz Mensual</button>
+            <button type="button" class="btn btn-terra" id="hoyNewProspectBtn">+ Nuevo Prospecto</button>
+          </div>
+        </header>
+
+        <div class="kpi-strip">
+          <div class="kpi-card kpi-warn">
+            <span class="kpi-lbl">Urgencias Hoy</span>
+            <strong class="kpi-val" id="hKpiUrg">0</strong>
+            <small>Acciones que requieren atención</small>
+          </div>
+          <div class="kpi-card kpi-brass">
+            <span class="kpi-lbl">Bloqueados por Cliente</span>
+            <strong class="kpi-val" id="hKpiBlocked">0</strong>
+            <small>Documentos mensuales pendientes</small>
+          </div>
+          <div class="kpi-card kpi-sage">
+            <span class="kpi-lbl">Pre-Cierre Día 10</span>
+            <strong class="kpi-val" id="hKpiD10">0%</strong>
+            <small id="hKpiD10Sub">0 de 0 listos este mes</small>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">Facturación Activa</span>
+            <strong class="kpi-val" id="hKpiRev">$0</strong>
+            <small id="hKpiSplit">LM 70%: $0 · EM 30%: $0</small>
+          </div>
+        </div>
+
+        <div class="triage-grid">
+          <div class="triage-card tc-terra">
+            <div class="triage-head">
+              <div><strong>Bloqueados por documentos del cliente</strong><small>Auto-seguimiento tipo Financial Cents</small></div>
+              <span class="t-count" id="tcBlockedCount">0</span>
+            </div>
+            <div class="triage-list" id="tcBlockedList"></div>
+          </div>
+
+          <div class="triage-card tc-ink">
+            <div class="triage-head">
+              <div><strong>Revisión técnica de Luis Manuel</strong><small>Cierres y prospectos pendientes de VoBo</small></div>
+              <span class="t-count" id="tcRevCount">0</span>
+            </div>
+            <div class="triage-list" id="tcRevList"></div>
+          </div>
+
+          <div class="triage-card tc-brass">
+            <div class="triage-head">
+              <div><strong>Alertas fiscales preventivas (SAT)</strong><small>e.firma, CSD, Opinión 32-D y Buzón</small></div>
+              <span class="t-count" id="tcFiscalCount">0</span>
+            </div>
+            <div class="triage-list" id="tcFiscalList"></div>
+          </div>
+
+          <div class="triage-card tc-sage">
+            <div class="triage-head">
+              <div><strong>Seguimientos comerciales y cobranza</strong><small>Regla Día 3/7/14 e igualas sin cobrar</small></div>
+              <span class="t-count" id="tcSalesCount">0</span>
+            </div>
+            <div class="triage-list" id="tcSalesList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============== VISTA 2: MATRIZ MENSUAL (FINANCIAL CENTS) =============== -->
+      <section class="os-view" id="view-matriz">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow" id="mxMonthEyebrow">Ciclo Mensual · CONTPAQi Multi RFC</span>
+            <h1>Matriz de Cierre Mensual</h1>
+          </div>
+          <div class="hdr-actions">
+            <button type="button" class="btn btn-outline" id="mxExportCsvBtn">Exportar CSV</button>
+            <button type="button" class="btn btn-outline" id="mxNewMonthBtn">Iniciar Nuevo Mes</button>
+            <button type="button" class="btn btn-terra" id="mxNewClientBtn">+ Cliente</button>
+          </div>
+        </header>
+
+        <div class="mx-toolbar">
+          <div class="mx-filters">
+            <input type="search" id="mxSearch" placeholder="Buscar empresa, RFC o giro..." />
+            <select id="mxOwnerFilter" aria-label="Filtrar por responsable">
+              <option value="Todos">Todos los socios</option>
+              <option value="Emmanuel">Emmanuel</option>
+              <option value="Luis Manuel">Luis Manuel</option>
+            </select>
+            <select id="mxQuickFilter" aria-label="Filtro rápido">
+              <option value="Todos">Todos los estados</option>
+              <option value="cliente">Bloqueados por cliente</option>
+              <option value="revision">En revisión de Luis Manuel</option>
+              <option value="sin_precierre">Falta Pre-Cierre Día 10</option>
+              <option value="sin_cobrar">Sin cobrar iguala</option>
+            </select>
+          </div>
+          <div class="mx-legend">
+            <span>Haz clic en cada celda para avanzar:</span>
+            <em class="cell-pill st-pendiente">Pendiente</em>
+            <em class="cell-pill st-cliente">Cliente</em>
+            <em class="cell-pill st-revision">Rev. LM</em>
+            <em class="cell-pill st-listo">Listo ✓</em>
+          </div>
+        </div>
+
+        <div class="matrix-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th class="col-cli">Empresa / RFC / Límite SAT</th>
+                <th>Socio</th>
+                <th>Avance</th>
+                <th>Insumos<small>Día 05</small></th>
+                <th>CFDI 4.0<small>Día 07</small></th>
+                <th>Bancos<small>Día 08</small></th>
+                <th>Pre-Cierre<small>Día 10</small></th>
+                <th>ISN / IMSS<small>Día 12</small></th>
+                <th>SAT / 32-D<small>Día 15</small></th>
+                <th>Cobro<small>Iguala</small></th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="matrixBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- =============== VISTA 3: CLIENTES 360° (TAXDOME / CANOPY) =============== -->
+      <section class="os-view" id="view-clientes">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">Expediente Digital · Multi-RFC</span>
+            <h1>Clientes 360°</h1>
+          </div>
+          <div class="hdr-actions">
+            <input type="search" id="cliSearch" placeholder="Buscar cliente o RFC..." class="hdr-search" />
+            <button type="button" class="btn btn-terra" id="newClientBtn">+ Nuevo Cliente</button>
+          </div>
+        </header>
+
+        <div class="clients-grid" id="clientsGrid"></div>
+      </section>
+
+      <!-- =============== VISTA: PROSPECCIÓN Y BASES PÚBLICAS =============== -->
+      <section class="os-view" id="view-prospeccion">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">DENUE INEGI · SIEM · Google Maps · Guardia Anti-Spam</span>
+            <h1>Prospección y Bases Públicas</h1>
+          </div>
+          <div class="hdr-actions">
+            <div class="view-toggle">
+              <button type="button" class="tog-btn active" data-prosp-tab="pre">Pre-Prospección</button>
+              <button type="button" class="tog-btn" data-prosp-tab="fuentes">Bases Públicas &amp; CSV</button>
+              <button type="button" class="tog-btn" data-prosp-tab="optout">No Contactar</button>
+            </div>
+          </div>
+        </header>
+
+        <div class="safety-strip" id="prospSafetyStrip"></div>
+        <div id="prospeccionMount"></div>
+      </section>
+
+      <!-- =============== VISTA 4: CRM VENTAS (EMBUDO B2B + PROSPECCIÓN) =============== -->
+      <section class="os-view" id="view-crm">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">Embudo de Ventas · Prospección Diaria GDL y Zapopan</span>
+            <h1>CRM de Ventas</h1>
+          </div>
+          <div class="hdr-actions">
+            <div class="view-toggle">
+              <button type="button" class="tog-btn active" data-crm-mode="kanban">Kanban</button>
+              <button type="button" class="tog-btn" data-crm-mode="lista">Lista</button>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="toggleLostBtn">Perdidos (0)</button>
+            <button type="button" class="btn btn-outline btn-sm" id="bulkImportBtn">+ Importar Lista</button>
+            <button type="button" class="btn btn-terra" id="newProspectBtn">+ Nuevo Prospecto</button>
+          </div>
+        </header>
+
+        <div class="kpi-strip">
+          <div class="kpi-card"><span class="kpi-lbl">Embudo Activo</span><strong class="kpi-val" id="kpiActivos">0</strong><small id="kpiActivosSub">En negociación</small></div>
+          <div class="kpi-card kpi-brass"><span class="kpi-lbl">Pronóstico Ponderado</span><strong class="kpi-val" id="kpiWeighted">$0</strong><small id="kpiPipeline">Bruto: $0 / mes</small></div>
+          <div class="kpi-card kpi-warn"><span class="kpi-lbl">Prospección HOY</span><strong class="kpi-val" id="kpiProspToday">0 / 10</strong><small id="kpiHoy">0 seguimientos pendientes</small></div>
+          <div class="kpi-card kpi-sage"><span class="kpi-lbl">Igualas Cerradas</span><strong class="kpi-val" id="kpiCerradas">$0</strong><small id="kpiSplit">LM 70%: $0 · EM 30%: $0</small></div>
+        </div>
+
+        <div class="filter-bar">
+          <input type="search" id="crmSearch" placeholder="Buscar empresa, contacto, giro, teléfono o folio..." />
+          <select id="crmOriginFilter" aria-label="Filtrar por origen">
+            <option value="Todos">Todos los orígenes</option>
+            <option>WhatsApp</option><option>Instagram</option><option>Facebook</option>
+            <option>Google Maps</option><option>Red Papá</option><option>Prospección</option><option>Web</option>
+          </select>
+          <select id="crmTempFilter" aria-label="Filtrar por temperatura">
+            <option value="Todos">Todas las temperaturas</option>
+            <option value="caliente">🔥 Caliente</option>
+            <option value="tibio">🌤 Tibio</option>
+            <option value="frio">❄️ Frío</option>
+          </select>
+        </div>
+
+        <div class="kanban-board" id="kanbanBoard"></div>
+
+        <div class="list-wrap is-hidden" id="crmListWrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Empresa / Contacto</th><th>Origen</th><th>Temp.</th><th>Etapa</th><th>Toque</th><th class="r">Iguala est.</th><th>Seguimiento</th><th></th></tr>
+            </thead>
+            <tbody id="crmListBody"></tbody>
+          </table>
+        </div>
+
+        <div class="list-wrap is-hidden" id="crmLostWrap" style="margin-top:14px;">
+          <div class="lost-head">
+            <strong>Archivo de Prospectos Perdidos</strong>
+            <small>Registra por qué se perdieron para mejorar tu oferta y reactivarlos después.</small>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr><th>Empresa / Contacto</th><th>Origen</th><th>Motivo de pérdida</th><th class="r">Iguala est.</th><th></th></tr>
+            </thead>
+            <tbody id="crmLostBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- =============== VISTA 5: COTIZADOR PDF INTEGRADO =============== -->
+      <section class="os-view" id="view-cotizador">
+        <header class="view-header no-print">
+          <div>
+            <span class="eyebrow">Propuestas Oficiales · Tabulador GDL 2026</span>
+            <h1>Cotizador PDF</h1>
+          </div>
+          <div class="hdr-actions">
+            <span class="linked-pill is-hidden" id="qLinkedPill"></span>
+            <button type="button" class="btn btn-outline" id="qNewBtn">+ Folio Nuevo</button>
+          </div>
+        </header>
+
+        <div class="quote-studio">
+          <div class="quote-editor no-print">
+            <div class="q-sec">
+              <span class="q-sec-lbl">1. Plantilla rápida</span>
+              <div class="tpl-grid">
+                <button type="button" class="tpl-btn" data-tpl="etapa1"><small>Etapa 01</small><strong>RESICO ($2,200)</strong></button>
+                <button type="button" class="tpl-btn active" data-tpl="etapa2"><small>Etapa 02</small><strong>PyME ($5,000)</strong></button>
+                <button type="button" class="tpl-btn" data-tpl="etapa3"><small>Etapa 03</small><strong>Especial ($8,500)</strong></button>
+                <button type="button" class="tpl-btn" data-tpl="regularizacion"><small>Especial</small><strong>Regularización SAT</strong></button>
+              </div>
+            </div>
+            <div class="q-sec">
+              <span class="q-sec-lbl">2. Datos del prospecto</span>
+              <div class="form-row">
+                <label>Folio<input type="text" id="qFolio" /></label>
+                <label>Fecha<input type="text" id="qFecha" /></label>
+              </div>
+              <div class="form-row">
+                <label>Atención a<input type="text" id="qAtencion" /></label>
+                <label>Empresa o giro<input type="text" id="qEmpresa" /></label>
+              </div>
+              <label>Régimen fiscal
+                <select id="qRegimen">
+                  <option>Persona Moral (S.A. / S. de R.L. / S.A.S.)</option>
+                  <option>Persona Física con Actividad Empresarial</option>
+                  <option>RESICO</option>
+                  <option>Alta nueva / Por definir</option>
+                </select>
+              </label>
+              <div class="form-row">
+                <label>Empleados<input type="text" id="qEmpleados" /></label>
+                <label>Operación<input type="text" id="qOperacion" /></label>
+              </div>
+              <label>Modalidad
+                <select id="qModalidad">
+                  <option>Guadalajara, Jal. · Presencial y en línea</option>
+                  <option>Zapopan, Jal. · Presencial y en línea</option>
+                  <option>Atención en línea</option>
+                </select>
+              </label>
+            </div>
+            <div class="q-sec">
+              <span class="q-sec-lbl">3. Alcances incluidos</span>
+              <div id="qScopeChecks" class="scope-checks"></div>
+              <label style="margin-top:8px;">Cláusulas adicionales<textarea id="qExtras" rows="2"></textarea></label>
+            </div>
+            <div class="q-sec">
+              <span class="q-sec-lbl">4. Propuesta económica</span>
+              <div class="form-row">
+                <label>Iguala mensual ($)<input type="number" id="qIguala" min="0" step="100" /></label>
+                <label>Esquema<select id="qIva"><option value="+ IVA">+ IVA</option><option value="IVA incluido">IVA incluido</option></select></label>
+              </div>
+              <div class="form-row">
+                <label>Trámite único<input type="text" id="qUnicoConcepto" placeholder="Regularización / REPSE" /></label>
+                <label>Importe ($)<input type="number" id="qUnicoMonto" min="0" step="100" /></label>
+              </div>
+              <label>Nota cercana<textarea id="qNota" rows="2"></textarea></label>
+            </div>
+            <div class="q-actions">
+              <button type="button" class="btn btn-terra btn-full" id="qSaveLinkBtn">Guardar y Vincular al CRM</button>
+              <div class="btn-pair">
+                <button type="button" class="btn btn-ink" id="qPrintBtn">Imprimir / PDF Carta</button>
+                <button type="button" class="btn btn-outline" id="qCopyWaBtn">Copiar WhatsApp</button>
+              </div>
+              <p class="toast-inline" id="qFeedback"></p>
+            </div>
+          </div>
+
+          <div class="quote-preview-wrap">
+            <article class="quote-sheet" id="quoteSheet">
+              <svg class="sheet-watermark" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+                <path d="M60 8L106 26.5V58.5C106 86 86.2 105.5 60 113C33.8 105.5 14 86 14 58.5V26.5L60 8Z" stroke="#102132" stroke-width="2.4"/>
+                <path d="M60 17L97 31.8V57.8C97 80.5 80.8 96.4 60 103.5C39.2 96.4 23 80.5 23 57.8V31.8L60 17Z" stroke="#A68034" stroke-width="1.3"/>
+                <path d="M74 42C74 36.2 68 32.5 59.5 32.5C50.8 32.5 45 36.8 45 42.5C45 48.4 50.6 51 60.5 53.6C70.6 56.2 76 59.5 76 67.2C76 74.8 69.2 80 59.2 80C50.2 80 43.8 75.8 43.2 69.5" stroke="#102132" stroke-width="3.6" stroke-linecap="round"/>
+              </svg>
+              <header class="sheet-top sheet-layer">
+                <div class="sheet-brand">
+                  <svg class="sheet-crest" viewBox="0 0 36 36" fill="none">
+                    <path d="M18 2.5L31 7.8V17.6C31 25.5 25.4 31 18 33.4C10.6 31 5 25.5 5 17.6V7.8L18 2.5Z" fill="#102132"/>
+                    <path d="M18 5.2L28.5 9.5V17.4C28.5 23.9 23.9 28.5 18 30.6C12.1 28.5 7.5 23.9 7.5 17.4V9.5L18 5.2Z" stroke="#C59B43" stroke-width="0.95"/>
+                    <path d="M21.8 12.6C21.8 11 20.1 9.9 17.8 9.9C15.4 9.9 13.9 11.1 13.9 12.7C13.9 14.3 15.4 15 18.1 15.7C20.8 16.4 22.3 17.3 22.3 19.4C22.3 21.5 20.4 22.9 17.7 22.9C15.3 22.9 13.5 21.8 13.4 20.1" stroke="#E5C675" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                  <div>
+                    <div class="sheet-word">SOLFICAD</div>
+                    <div class="sheet-full">Soluciones Fiscales, Administrativas y Contables</div>
+                    <div class="sheet-orig">Desde 1988 · Guadalajara y Zapopan, Jalisco</div>
+                  </div>
+                </div>
+                <div class="sheet-folio-box">
+                  <span class="folio-k">Propuesta Integral</span>
+                  <div><span>Folio</span><strong id="outFolio">SOL-2026-002</strong></div>
+                  <div><span>Fecha</span><strong id="outFecha">—</strong></div>
+                  <div><span>Vigencia</span><strong>15 días naturales</strong></div>
+                </div>
+              </header>
+              <section class="sheet-meta sheet-layer">
+                <div><span>Atención / Empresa</span><strong id="outAtencion">—</strong><small id="outEmpresa">—</small></div>
+                <div><span>Régimen Fiscal</span><strong id="outRegimen">—</strong></div>
+                <div><span>Plantilla / Operación</span><strong id="outEmpleados">—</strong><small id="outOperacion">—</small></div>
+                <div><span>Modalidad</span><strong id="outModalidad">—</strong></div>
+              </section>
+              <p class="sheet-intro sheet-layer">Presentamos la propuesta de acompañamiento <strong id="outEtapa">—</strong>. En SOLFICAD integramos sus frentes fiscal, contable (<strong>CONTPAQi Multi RFC</strong>), administrativo y patronal bajo una sola responsabilidad técnica y trato directo.</p>
+              <section class="sheet-sec sheet-layer">
+                <div class="s-bar"><span>Alcance Integral Propuesto</span><small id="outScopeCount">0 entregables</small></div>
+                <ul class="s-scope-list" id="outScopeList"></ul>
+              </section>
+              <section class="sheet-rhythm sheet-layer">
+                <div class="rh-k">Nuestro ritmo mensual con su empresa</div>
+                <div class="rh-cols">
+                  <div><em>Día 05</em><strong>Corte sin prisas</strong><p>CFDI, bancos e incidencias de nómina.</p></div>
+                  <div><em>Día 10</em><strong>Hoja de pre-cierre</strong><p>Estimado previo al ISN (día 12) y SAT (día 17).</p></div>
+                  <div><em>Día 15</em><strong>Acuses y carpeta</strong><p>Declaraciones y expediente digital al corriente.</p></div>
+                </div>
+              </section>
+              <section class="sheet-sec sheet-layer">
+                <div class="s-bar"><span>Propuesta Económica</span><small>PESOS MEXICANOS (MXN)</small></div>
+                <table class="p-table">
+                  <thead><tr><th>Concepto</th><th>Periodicidad</th><th class="r">Importe</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>Honorarios por acompañamiento integral</strong><small id="outIgualaDesc"></small></td><td>Mensual</td><td class="r" id="outIgualaMonto">$5,000.00 MXN + IVA</td></tr>
+                    <tr id="outUnicoRow" class="is-hidden"><td><strong id="outUnicoConcepto">Trámite único</strong><small>Servicio extraordinario (50% anticipo)</small></td><td>Único pago</td><td class="r" id="outUnicoMonto">$0.00 MXN</td></tr>
+                  </tbody>
+                </table>
+                <p class="p-terms">Facturación CFDI 4.0 dentro de los primeros 5 días naturales. Declaración Anual equivale a 1 mensualidad adicional. Derechos o impuestos ante SAT, IMSS, Jalisco o municipio se cubren directo por el cliente mediante línea de captura.</p>
+              </section>
+              <div class="sheet-note sheet-layer"><span>Nota para su empresa:</span><p id="outNota"></p></div>
+              <footer class="sheet-ftr sheet-layer">
+                <div class="s-sigs">
+                  <div><div class="sh">Luis Manuel Mercado</div><div class="sl"></div><strong>Luis Manuel Mercado</strong><small>Dirección Contable y Fiscal · 38 años</small></div>
+                  <div><div class="sh">Emmanuel Mercado</div><div class="sl"></div><strong>Emmanuel Mercado</strong><small>Socio Operativo · Seguimiento</small></div>
+                </div>
+                <div class="s-stamp">
+                  <svg viewBox="0 0 110 110">
+                    <defs><path id="osStampP" d="M 55, 55 m -40, 0 a 40,40 0 1,1 80,0 a 40,40 0 1,1 -80,0"/></defs>
+                    <circle cx="55" cy="55" r="51" fill="none" stroke="#102132" stroke-width="1.6"/>
+                    <circle cx="55" cy="55" r="47.5" fill="none" stroke="#102132" stroke-width="0.7" stroke-dasharray="2.5 2"/>
+                    <circle cx="55" cy="55" r="30" fill="none" stroke="#A68034" stroke-width="0.9"/>
+                    <text font-size="6.85" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" fill="#102132" letter-spacing="1.45"><textPath href="#osStampP">SOLFICAD • DESDE 1988 • GDL Y ZAPOPAN •</textPath></text>
+                    <text x="55" y="57" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="600" font-size="25" fill="#102132">S</text>
+                    <text x="55" y="70" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-weight="500" font-size="6.2" fill="#A68034" letter-spacing="0.8">38 AÑOS</text>
+                  </svg>
+                </div>
+                <div class="s-contact">
+                  <span><b>WhatsApp</b> 33 2620 7908</span>
+                  <span><b>Correo</b> solficad@gmail.com</span>
+                  <span>mercadonajare-web.github.io/solficad</span>
+                </div>
+              </footer>
+            </article>
+          </div>
+        </div>
+
+        <div class="quote-history-card no-print">
+          <div class="qh-head">
+            <div>
+              <span class="eyebrow">Folios Guardados · Respaldo Único en SOLFICAD OS</span>
+              <h2>Historial de Cotizaciones Emitidas</h2>
+            </div>
+            <span class="t-count" id="qHistCount">0 cotizaciones</span>
+          </div>
+          <div class="list-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Folio</th>
+                  <th>Fecha</th>
+                  <th>Empresa / Atención</th>
+                  <th>Etapa</th>
+                  <th class="r">Iguala</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="quoteHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============== VISTA 6: BANDEJA OMNICANAL + CONEXIÓN REDES =============== -->
+      <section class="os-view" id="view-bandeja">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">WhatsApp · Instagram · Facebook · Google Maps</span>
+            <h1>Bandeja y Conexión de Redes</h1>
+          </div>
+          <div class="hdr-actions">
+            <div class="view-toggle">
+              <button type="button" class="tog-btn active" data-inbox-tab="chats">Conversaciones</button>
+              <button type="button" class="tog-btn" data-inbox-tab="connect">Conectar Redes &amp; Enlaces</button>
+            </div>
+          </div>
+        </header>
+
+        <div id="inboxChatsPane">
+          <div class="inbox-notice">
+            <span class="sync-dot sync-amber"></span>
+            <div>
+              <strong>Puente directo activo hoy · Webhook automático Meta en Fase 2B/3C</strong>
+              <span>Responde en 1 clic por <strong>WhatsApp</strong>, <strong>IG DM</strong>, <strong>Messenger</strong> o <strong>Meta Business Suite</strong>, y cambia el modo del compositor para registrar mensajes entrantes del cliente aquí mismo.</span>
+            </div>
+          </div>
+          <div class="inbox-layout">
+            <div class="inbox-threads" id="inboxThreads"></div>
+            <div class="inbox-chat" id="inboxChat"><div class="chat-empty">Selecciona una conversación.</div></div>
+          </div>
+        </div>
+
+        <div id="inboxConnectPane" class="is-hidden"></div>
+      </section>
+
+      <!-- =============== VISTA: TAREAS + CRONÓMETRO (BITRIX24) =============== -->
+      <section class="os-view" id="view-tareas">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">Control de Ejecución · Cronómetro por Cliente</span>
+            <h1>Centro de Tareas</h1>
+          </div>
+          <div class="hdr-actions">
+            <div class="view-toggle">
+              <button type="button" class="tog-btn active" data-task-mode="lista">Lista</button>
+              <button type="button" class="tog-btn" data-task-mode="kanban">Kanban</button>
+              <button type="button" class="tog-btn" data-task-mode="plazos">Plazos</button>
+            </div>
+            <button type="button" class="btn btn-terra" id="newTaskBtn">+ Nueva Tarea</button>
+          </div>
+        </header>
+
+        <div class="kpi-strip">
+          <div class="kpi-card"><span class="kpi-lbl">Abiertas</span><strong class="kpi-val" id="tKpiOpen">0</strong><small>Pendientes, en curso o rev.</small></div>
+          <div class="kpi-card kpi-warn"><span class="kpi-lbl">Vencidas</span><strong class="kpi-val" id="tKpiOverdue">0</strong><small>Requieren prioridad hoy</small></div>
+          <div class="kpi-card kpi-brass"><span class="kpi-lbl">Horas Registradas</span><strong class="kpi-val" id="tKpiHours">0.0h</strong><small>Alimentan Analítica BI</small></div>
+          <div class="kpi-card kpi-sage"><span class="kpi-lbl">Completadas</span><strong class="kpi-val" id="tKpiDone">0</strong><small>Cerradas en este ciclo</small></div>
+        </div>
+
+        <div class="filter-bar">
+          <input type="search" id="taskSearch" placeholder="Buscar tarea o cliente vinculado..." />
+          <select id="taskOwnerFilter" aria-label="Filtrar socio">
+            <option value="Todos">Todos los socios</option>
+            <option>Emmanuel</option>
+            <option>Luis Manuel</option>
+          </select>
+          <select id="taskStatusFilter" aria-label="Filtrar estado">
+            <option value="Todos">Todos los estados</option>
+            <option value="abiertas">Solo abiertas</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="en_progreso">En progreso</option>
+            <option value="revision">Revisión LM</option>
+            <option value="completada">Completada</option>
+          </select>
+        </div>
+
+        <div id="tasksMount"></div>
+      </section>
+
+      <!-- =============== VISTA: CALENDARIO INTEGRADO =============== -->
+      <section class="os-view" id="view-calendario">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">SAT · ISN Jalisco Día 12 · e.firma · Tareas y Citas</span>
+            <h1>Calendario Fiscal y Operativo</h1>
+          </div>
+          <div class="hdr-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="calPrevBtn">← Ant.</button>
+            <strong class="cal-month-title" id="calMonthTitle">Diciembre 2026</strong>
+            <button type="button" class="btn btn-outline btn-sm" id="calTodayBtn">Hoy</button>
+            <button type="button" class="btn btn-outline btn-sm" id="calNextBtn">Sig. →</button>
+            <button type="button" class="btn btn-terra" id="newEventBtn">+ Nueva Cita</button>
+          </div>
+        </header>
+
+        <div class="cal-legend">
+          <span class="cal-pill cal-fiscal">Hito Fiscal / SAT</span>
+          <span class="cal-pill cal-alerta">Vence e.firma / CSD</span>
+          <span class="cal-pill cal-tarea">Tarea</span>
+          <span class="cal-pill cal-crm">Seguimiento CRM</span>
+          <span class="cal-pill cal-cita">Cita / Junta</span>
+        </div>
+
+        <div class="cal-layout">
+          <div class="cal-grid" id="calendarGrid"></div>
+          <aside class="cal-detail" id="calDayDetail"></aside>
+        </div>
+      </section>
+
+      <!-- =============== VISTA: AUTOMATION STUDIO (ROBOTS) =============== -->
+      <section class="os-view" id="view-robots">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">Reglas Automáticas · Disparadores CRM y Matriz</span>
+            <h1>Automation Studio (Robots)</h1>
+          </div>
+          <div class="hdr-actions">
+            <button type="button" class="btn btn-terra" id="newRobotBtn">+ Nuevo Robot</button>
+          </div>
+        </header>
+
+        <div class="kpi-strip" style="grid-template-columns:repeat(3,1fr);">
+          <div class="kpi-card kpi-sage"><span class="kpi-lbl">Robots Activos</span><strong class="kpi-val" id="rKpiActive">0</strong><small>Ejecutándose en automático</small></div>
+          <div class="kpi-card kpi-brass"><span class="kpi-lbl">Ejecuciones Totales</span><strong class="kpi-val" id="rKpiRuns">0</strong><small>Tareas, citas y alertas creadas</small></div>
+          <div class="kpi-card"><span class="kpi-lbl">Reglas Configuradas</span><strong class="kpi-val" id="rKpiTotal">0</strong><small>Editables y probables en 1 clic</small></div>
+        </div>
+
+        <div class="robots-grid" id="robotsGrid"></div>
+      </section>
+
+      <!-- =============== VISTA: ANALÍTICA BI =============== -->
+      <section class="os-view" id="view-analitica">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">Business Intelligence · Rentabilidad y Reparto 70/30</span>
+            <h1>Analítica del Despacho</h1>
+          </div>
+          <div class="hdr-actions">
+            <button type="button" class="btn btn-outline" id="biRefreshBtn">Actualizar Datos</button>
+          </div>
+        </header>
+
+        <div id="analyticsMount"></div>
+      </section>
+
+      <!-- =============== VISTA 7: AJUSTES Y NUBE =============== -->
+      <section class="os-view" id="view-ajustes">
+        <header class="view-header">
+          <div>
+            <span class="eyebrow">Configuración, Respaldos y Nube</span>
+            <h1>Ajustes del Sistema</h1>
+          </div>
+        </header>
+        <div class="settings-grid">
+          <div class="set-card">
+            <h3>Acuerdo 70 / 30 y Meta</h3>
+            <p>Porcentajes internos del despacho y tu meta mensual adicional.</p>
+            <div class="form-row">
+              <label>Luis Manuel (%)<input type="number" id="setPapa" min="0" max="100" /></label>
+              <label>Emmanuel (%)<input type="number" id="setEmmanuel" min="0" max="100" /></label>
+            </div>
+            <label>Meta mensual Emmanuel ($ MXN)<input type="number" id="setGoal" min="0" step="500" /></label>
+            <button type="button" class="btn btn-ink" id="saveSettingsBtn">Guardar Configuración</button>
+            <p class="toast-inline" id="setFeedback"></p>
+          </div>
+          <div class="set-card">
+            <h3>Respaldo de Datos</h3>
+            <p>Descarga una copia completa en JSON (clientes, matriz, prospectos y cotizaciones) o restaura una copia previa.</p>
+            <div class="btn-pair">
+              <button type="button" class="btn btn-outline" id="exportBackupBtn">Descargar JSON</button>
+              <label class="btn btn-outline file-btn">Importar JSON<input type="file" id="importBackupInput" accept=".json" hidden /></label>
+            </div>
+            <div class="divider-hr"></div>
+            <div class="btn-pair">
+              <button type="button" class="btn btn-ghost-danger" id="clearExamplesBtn">Borrar solo ejemplos</button>
+              <button type="button" class="btn btn-ghost" id="restoreSeedBtn">Restaurar ejemplos</button>
+            </div>
+          </div>
+          <div class="set-card set-card-cloud">
+            <div class="cloud-status-row">
+              <span class="cloud-tag">Fase 2B · Firebase</span>
+              <span class="status-fase2" id="cloudStatusPill">Modo local · Sin configurar</span>
+            </div>
+            <h3>Nube Real (PC ↔ Celular)</h3>
+            <p>Pega tu bloque <code>firebaseConfig</code> (JSON o JavaScript) de la consola de Firebase para activar login privado, sincronización en vivo y captura automática desde tu web.</p>
+            <textarea id="fbConfigInput" class="cloud-input" rows="4" placeholder='const firebaseConfig = {&#10;  apiKey: "...",&#10;  authDomain: "...",&#10;  projectId: "...",&#10;  appId: "..."&#10;};'></textarea>
+            <div class="btn-pair">
+              <button type="button" class="btn btn-terra btn-sm" id="fbSaveConfigBtn">Guardar y Conectar</button>
+              <button type="button" class="btn btn-outline btn-sm" id="fbShowRulesBtn" style="color:var(--alabaster);border-color:rgba(250,247,242,0.3);background:transparent;">Ver Reglas Firestore</button>
+            </div>
+            <button type="button" class="btn btn-ghost-danger btn-sm is-hidden" id="fbDisconnectBtn" style="color:#FCA5A5;border-color:rgba(252,165,165,0.35);">Desconectar Firebase</button>
+            <p class="toast-inline" id="fbFeedback" style="color:var(--gold);"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Navegación inferior móvil (5 accesos) -->
+    <nav class="mobile-nav no-print" aria-label="Navegación móvil">
+      <button type="button" class="m-nav-btn active" data-view="hoy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>Mi Día</span>
+      </button>
+      <button type="button" class="m-nav-btn" data-view="matriz">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/></svg>
+        <span>Matriz</span>
+      </button>
+      <button type="button" class="m-nav-btn" data-view="tareas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        <span>Tareas</span>
+      </button>
+      <button type="button" class="m-nav-btn" data-view="crm">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/></svg>
+        <span>CRM</span>
+      </button>
+      <button type="button" class="m-nav-btn" id="mobileMoreBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/></svg>
+        <span>Más</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========== DRAWER FEED DE ACTIVIDAD EN VIVO (BITRIX24) ========== -->
+  <div class="drawer-backdrop is-hidden no-print" id="feedBackdrop"></div>
+  <aside class="feed-drawer is-hidden no-print" id="feedDrawer" aria-label="Feed de Actividad">
+    <div class="drawer-head">
+      <div>
+        <span class="mono-tag">Stream interno · Tiempo real</span>
+        <h2>Actividad del Despacho</h2>
+      </div>
+      <button type="button" class="icon-close" id="feedCloseBtn">✕</button>
+    </div>
+    <div class="feed-compose">
+      <textarea id="feedPostInput" rows="2" placeholder="Publicar aviso interno para Luis Manuel y Emmanuel..."></textarea>
+      <div style="display:flex;justify-content:flex-end;">
+        <button type="button" class="btn btn-terra btn-sm" id="feedPostBtn">Publicar</button>
+      </div>
+    </div>
+    <div class="drawer-body" id="feedList"></div>
+  </aside>
+
+  <!-- ========== DRAWER EXPEDIENTE 360° DEL CLIENTE (TAXDOME / CANOPY) ========== -->
+  <div class="drawer-backdrop is-hidden no-print" id="c360Backdrop"></div>
+  <aside class="client-drawer is-hidden no-print" id="client360Drawer" aria-label="Expediente 360° del cliente">
+    <div class="drawer-head">
+      <div>
+        <span class="mono-tag" id="c360RfcBadge">RFC</span>
+        <h2 id="c360Title">Cliente</h2>
+      </div>
+      <button type="button" class="icon-close" id="c360CloseBtn">✕</button>
+    </div>
+
+    <div class="c360-tabs" role="tablist">
+      <button type="button" class="c360-tab active" data-c360-tab="fiscal">Fiscal / SAT</button>
+      <button type="button" class="c360-tab" data-c360-tab="solicitudes">Solicitudes Mes</button>
+      <button type="button" class="c360-tab" data-c360-tab="precierre">Pre-Cierre Día 10</button>
+      <button type="button" class="c360-tab" data-c360-tab="expediente">Expediente Base</button>
+      <button type="button" class="c360-tab" data-c360-tab="cobranza">Cobranza</button>
+    </div>
+
+    <div class="drawer-body" id="c360Body"></div>
+  </aside>
+
+  <!-- ========== DRAWER PROSPECTO CRM ========== -->
+  <div class="drawer-backdrop is-hidden no-print" id="drawerBackdrop"></div>
+  <aside class="prospect-drawer is-hidden no-print" id="prospectDrawer" aria-label="Ficha del prospecto">
+    <div class="drawer-head">
+      <div><span class="mono-tag" id="drFolioBadge">Sin folio</span><h2 id="drTitle">Empresa</h2></div>
+      <button type="button" class="icon-close" id="drCloseBtn">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-stage-row" id="drStagePills"></div>
+      <div class="cadence-box" id="drCadenceBar"></div>
+      <div class="drawer-primary-actions">
+        <button type="button" class="btn btn-terra" id="drQuoteBtn">Cotizar en PDF →</button>
+        <button type="button" class="btn btn-sage" id="drConvertBtn">Pasar a Cliente →</button>
+      </div>
+      <div class="drawer-sec">
+        <span class="q-sec-lbl">Canales directos y WhatsApp en 1 clic</span>
+        <div class="social-quick-row" id="drSocialQuick"></div>
+        <div class="wa-chips" id="drWaChips"></div>
+      </div>
+      <div class="drawer-sec">
+        <span class="q-sec-lbl">Datos del prospecto</span>
+        <div class="form-row">
+          <label>Empresa<input type="text" id="drEmpresa" /></label>
+          <label>Contacto<input type="text" id="drContacto" /></label>
+        </div>
+        <div class="form-row">
+          <label>WhatsApp / Tel.<input type="text" id="drTelefono" /></label>
+          <label>Origen<select id="drOrigen"><option>WhatsApp</option><option>Instagram</option><option>Facebook</option><option>Google Maps</option><option>Red Papá</option><option>Prospección</option><option>Web</option></select></label>
+        </div>
+        <div class="form-row">
+          <label>Temperatura<select id="drTemp"><option value="caliente">🔥 Caliente</option><option value="tibio">🌤 Tibio</option><option value="frio">❄️ Frío</option></select></label>
+          <label>Giro / Colonia<input type="text" id="drGiro" placeholder="Ej. Ferretería · Zapopan" /></label>
+        </div>
+        <div class="form-row">
+          <label>@Instagram<input type="text" id="drIgHandle" placeholder="sin @" /></label>
+          <label>Facebook / Página<input type="text" id="drFbHandle" placeholder="usuario o página" /></label>
+        </div>
+        <div class="form-row">
+          <label>Régimen<select id="drRegimen"><option>Persona Moral (S.A. / S. de R.L. / S.A.S.)</option><option>Persona Física con Actividad Empresarial</option><option>RESICO</option><option>Alta nueva / Por definir</option></select></label>
+          <label>Iguala est. ($)<input type="number" id="drIguala" min="0" step="100" /></label>
+        </div>
+        <div class="form-row">
+          <label>Empleados<input type="text" id="drEmpleados" /></label>
+          <label>Próx. seguimiento<input type="date" id="drNextDate" /></label>
+        </div>
+      </div>
+      <div class="drawer-sec vobo-box">
+        <label class="vobo-check"><input type="checkbox" id="drVoboCheck" /><span><strong>VoBo Técnico de Luis Manuel Mercado</strong></span></label>
+        <textarea id="drVoboNota" rows="2" placeholder="Observación técnica o etapa recomendada..."></textarea>
+      </div>
+      <div class="drawer-sec">
+        <span class="q-sec-lbl">Bitácora de seguimiento</span>
+        <div class="note-add"><input type="text" id="drNewNote" placeholder="Agregar nota..." /><button type="button" class="btn btn-ink btn-sm" id="drAddNoteBtn">Agregar</button></div>
+        <ul class="notes-timeline" id="drNotesList"></ul>
+      </div>
+    </div>
+    <div class="drawer-foot">
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-ghost-danger btn-sm" id="drDeleteBtn">Eliminar</button>
+        <button type="button" class="btn btn-outline btn-sm" id="drMarkLostBtn">Marcar Perdido</button>
+      </div>
+      <button type="button" class="btn btn-ink" id="drSaveBtn">Guardar Cambios</button>
+    </div>
+  </aside>
+
+  <!-- ========== MODAL GENÉRICO ========== -->
+  <div class="modal-backdrop is-hidden no-print" id="modalBackdrop">
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2 id="modalTitle">Nuevo</h2>
+        <button type="button" class="icon-close" id="modalCloseBtn">✕</button>
+      </div>
+      <form id="modalForm" class="modal-body"></form>
+    </div>
+  </div>
+
+  <!-- ========== HOJA IMPRIMIBLE: PRE-CIERRE DÍA 10 (SOLO AL IMPRIMIR) ========== -->
+  <article class="precierre-print-sheet" id="precierrePrintSheet" aria-hidden="true"></article>
+
+  <div class="global-toast is-hidden no-print" id="globalToast" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
