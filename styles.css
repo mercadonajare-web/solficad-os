@@ -1037,7 +1037,320 @@ label + label { margin-top: 7px; }
 }
 
 /* ==========================================================================
-   PRINT DUAL: Cotizador PDF  O  Hoja de Pre-Cierre Día 10
+   V3.11: COMPUERTA DE CONTRATO FIRMADO Y CARTA DE SERVICIOS PDF (2 PÁGINAS)
+   ========================================================================== */
+.contract-gate-box {
+  background: #FAF8F4;
+  border-left: 3px solid var(--terracotta);
+}
+.contract-gate-box.is-signed {
+  background: #F1F7F3;
+  border-left-color: var(--agave);
+}
+.cg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.contract-pill {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+.contract-pill-pending {
+  background: #FCECE6;
+  color: #9A3B22;
+}
+.contract-pill-gen {
+  background: #FEF3C7;
+  color: #92400E;
+}
+.contract-pill-signed {
+  background: #DCFCE7;
+  color: #166534;
+}
+.contract-val-alert {
+  background: #FEF2F2;
+  border-left: 3px solid #B85A3A;
+  padding: 9px 11px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  color: var(--ink);
+  display: grid;
+  gap: 4px;
+}
+.contract-val-alert.is-ok {
+  background: #EDF5F0;
+  border-left-color: var(--agave);
+}
+.ct-scope-checks {
+  display: grid;
+  gap: 5px;
+}
+.ct-scope-checks label {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ct-scope-checks input {
+  width: auto;
+  accent-color: var(--agave);
+}
+
+.contract-print-sheet {
+  display: none;
+  background: #FFFDF9;
+  color: #102132;
+  font-family: var(--font-sans);
+}
+.ct-page {
+  width: 8.5in;
+  min-height: 11in;
+  padding: 0.48in 0.54in 0.44in;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  background: #FFFDF9;
+  position: relative;
+  page-break-after: always;
+  break-after: page;
+}
+.ct-page-last {
+  page-break-after: auto;
+  break-after: auto;
+}
+.ct-title {
+  margin: 2px 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.95rem;
+  font-weight: 600;
+  line-height: 1.08;
+  color: #102132;
+  border-bottom: 1.5px solid #A68034;
+  padding-bottom: 6px;
+}
+.ct-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  background: #FAF7F2;
+  border: 1px solid #DDD3C2;
+  border-radius: 6px;
+  padding: 9px 12px;
+}
+.ct-meta-grid > div {
+  display: grid;
+  gap: 1px;
+}
+.ct-meta-grid span {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #62707D;
+}
+.ct-meta-grid strong {
+  font-size: 0.78rem;
+  color: #102132;
+}
+.ct-intro {
+  margin: 0;
+  font-size: 0.77rem;
+  line-height: 1.48;
+  color: #243444;
+}
+.ct-clause {
+  display: grid;
+  gap: 6px;
+}
+.ct-scopes-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.ct-scope-item {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border: 1px solid #DDD3C2;
+  border-radius: 6px;
+  padding: 7px 9px;
+  background: #FAF8F4;
+  opacity: 0.55;
+}
+.ct-scope-item.is-checked {
+  opacity: 1;
+  background: #FFFDF9;
+  border-color: #102132;
+}
+.ct-check-box {
+  width: 15px;
+  height: 15px;
+  border: 1.4px solid #102132;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #2E5A44;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.ct-scope-item strong {
+  display: block;
+  font-size: 0.74rem;
+  color: #102132;
+  margin-bottom: 2px;
+}
+.ct-scope-item p {
+  margin: 0;
+  font-size: 0.67rem;
+  line-height: 1.38;
+  color: #344454;
+}
+.ct-params {
+  margin: 2px 0 0;
+  font-size: 0.71rem;
+  background: #F4EFE6;
+  border-left: 3px solid #A68034;
+  padding: 6px 9px;
+  color: #102132;
+}
+.ct-p {
+  margin: 0;
+  font-size: 0.73rem;
+  line-height: 1.45;
+  color: #243444;
+}
+.ct-note-small {
+  font-size: 0.67rem;
+  color: #62707D;
+  font-style: italic;
+}
+.ct-rhythm {
+  margin-top: 2px;
+}
+.ct-p2-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+  border-bottom: 2px solid #102132;
+  padding-bottom: 6px;
+}
+.ct-p2-head strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  color: #102132;
+}
+.ct-p2-head small {
+  font-size: 0.7rem;
+  color: #62707D;
+}
+.ct-p2-head .mono-num {
+  font-size: 0.72rem;
+  color: #102132;
+}
+.ct-ul {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.72rem;
+  line-height: 1.42;
+  color: #243444;
+}
+.ct-sign-intro {
+  margin-top: 4px;
+  background: #FAF7F2;
+  border: 1px solid #DDD3C2;
+  border-radius: 6px;
+  padding: 8px 11px;
+}
+.ct-sign-intro p {
+  margin: 0 0 6px;
+  font-size: 0.73rem;
+  color: #102132;
+}
+.ct-place-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.73rem;
+  color: #102132;
+}
+.ct-sigs-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 10px;
+  align-items: end;
+}
+.ct-sig-box {
+  text-align: center;
+  display: grid;
+  gap: 2px;
+}
+.ct-sig-space {
+  height: 36px;
+}
+.ct-sig-box .sh {
+  font-family: "Caveat", cursive;
+  font-size: 1.35rem;
+  line-height: 36px;
+  color: #102132;
+}
+.ct-sig-box strong {
+  font-size: 0.72rem;
+  color: #102132;
+}
+.ct-sig-box small {
+  font-size: 0.6rem;
+  color: #62707D;
+}
+.ct-stamp-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+.ct-disclaimer {
+  margin: 0;
+  font-size: 0.62rem;
+  line-height: 1.38;
+  color: #62707D;
+  font-style: italic;
+  flex: 1;
+}
+.ct-stamp-row .s-stamp svg {
+  width: 82px;
+  height: 82px;
+}
+.ct-page-ftr {
+  margin-top: auto;
+  border-top: 1px solid #DDD3C2;
+  padding-top: 6px;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: #62707D;
+}
+
+/* ==========================================================================
+   PRINT TRIPLE: Cotizador PDF  O  Pre-Cierre Día 10  O  Contrato Base (2 pág.)
    ========================================================================== */
 @page { size: letter portrait; margin: 0; }
 @media print {
@@ -1045,14 +1358,19 @@ label + label { margin-top: 7px; }
   .no-print { display: none !important; }
   .os-shell, .os-main { display: block !important; padding: 0 !important; margin: 0 !important; }
 
-  body:not(.printing-precierre) .os-view { display: none !important; }
-  body:not(.printing-precierre) #view-cotizador { display: block !important; }
-  body:not(.printing-precierre) .quote-studio { display: block !important; }
-  body:not(.printing-precierre) .quote-preview-wrap { background: none !important; border: none !important; padding: 0 !important; display: block !important; }
-  body:not(.printing-precierre) .quote-sheet { zoom: 1 !important; box-shadow: none !important; margin: 0 !important; }
+  body:not(.printing-precierre):not(.printing-contract) .os-view { display: none !important; }
+  body:not(.printing-precierre):not(.printing-contract) #view-cotizador { display: block !important; }
+  body:not(.printing-precierre):not(.printing-contract) .quote-studio { display: block !important; }
+  body:not(.printing-precierre):not(.printing-contract) .quote-preview-wrap { background: none !important; border: none !important; padding: 0 !important; display: block !important; }
+  body:not(.printing-precierre):not(.printing-contract) .quote-sheet { zoom: 1 !important; box-shadow: none !important; margin: 0 !important; }
 
-  body.printing-precierre .os-shell { display: none !important; }
+  body.printing-precierre .os-shell,
+  body.printing-precierre #contractPrintSheet { display: none !important; }
   body.printing-precierre #precierrePrintSheet { display: flex !important; box-shadow: none !important; margin: 0 !important; }
+
+  body.printing-contract .os-shell,
+  body.printing-contract #precierrePrintSheet { display: none !important; }
+  body.printing-contract #contractPrintSheet { display: block !important; box-shadow: none !important; margin: 0 !important; }
 }
 
 /* ==========================================================================
