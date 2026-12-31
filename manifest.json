@@ -1,0 +1,20 @@
+{
+  "name": "SOLFICAD OS",
+  "short_name": "SOLFICAD",
+  "description": "Sistema interno de CRM, Cotizador PDF y Control Multi-RFC de SOLFICAD",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF7F2",
+  "theme_color": "#102132",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
