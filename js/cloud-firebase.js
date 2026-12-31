@@ -80,8 +80,31 @@ export async function initFirebaseCloud(config, callbacks = {}) {
     if (!user) return;
 
     // 1. Suscripción en vivo al workspace compartido "main"
+    // La cola incoming_leads se inicia DESPUÉS del primer snapshot de workspace
+    // para que state.processedLeadIds ya esté hidratado antes de evaluar leads.
     const wsRef = fsMod.doc(dbInstance, "solficad_workspaces", "main");
     let handledMissing = false;
+    const startLeadsListener = () => {
+      if (unsubLeads || !activeUser) return;
+      const leadsQ = fsMod.query(
+        fsMod.collection(dbInstance, "incoming_leads"),
+        fsMod.where("processed", "==", false)
+      );
+      unsubLeads = fsMod.onSnapshot(
+        leadsQ,
+        (snap) => {
+          snap.docChanges().forEach((change) => {
+            if (change.type === "added" && typeof onIncomingLead === "function") {
+              onIncomingLead({ id: change.doc.id, ...change.doc.data() });
+            }
+          });
+        },
+        () => {
+          // Permisos reportados en listener principal
+        }
+      );
+    };
+
     unsubWorkspace = fsMod.onSnapshot(
       wsRef,
       (snap) => {
@@ -90,14 +113,15 @@ export async function initFirebaseCloud(config, callbacks = {}) {
             handledMissing = true;
             onWorkspaceMissing();
           }
+          startLeadsListener();
           return;
         }
         const data = snap.data() || {};
         // Evitar eco de nuestras propias escrituras en esta pestaña
-        if (data.clientId === SESSION_CLIENT_ID) return;
-        if (data.state && typeof onWorkspaceUpdate === "function") {
+        if (data.clientId !== SESSION_CLIENT_ID && data.state && typeof onWorkspaceUpdate === "function") {
           onWorkspaceUpdate(data.state, data.updatedBy || "");
         }
+        startLeadsListener();
       },
       (err) => {
         if (typeof onError === "function") {
@@ -106,25 +130,6 @@ export async function initFirebaseCloud(config, callbacks = {}) {
             : `Error de sincronización: ${err?.message || err}`;
           onError(msg, err);
         }
-      }
-    );
-
-    // 2. Suscripción en vivo a leads entrantes de la página web / redes
-    const leadsQ = fsMod.query(
-      fsMod.collection(dbInstance, "incoming_leads"),
-      fsMod.where("processed", "==", false)
-    );
-    unsubLeads = fsMod.onSnapshot(
-      leadsQ,
-      (snap) => {
-        snap.docChanges().forEach((change) => {
-          if (change.type === "added" && typeof onIncomingLead === "function") {
-            onIncomingLead({ id: change.doc.id, ...change.doc.data() });
-          }
-        });
-      },
-      () => {
-        // Permisos reportados en listener principal
       }
     );
   });
@@ -161,6 +166,7 @@ export function scheduleWorkspaceSaveToCloud(state) {
 
 export async function saveWorkspaceToCloud(state) {
   if (!isCloudSignedIn()) return false;
+  clearTimeout(cloudSaveTimer);
   try {
     const { fsMod } = await loadFirebaseSdk();
     const wsRef = fsMod.doc(dbInstance, "solficad_workspaces", "main");
@@ -204,5 +210,19 @@ export async function deleteIncomingLead(leadId) {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function purgeTestIncomingLeads() {
+  if (!isCloudSignedIn()) return 0;
+  try {
+    const { fsMod } = await loadFirebaseSdk();
+    const snap = await fsMod.getDocs(fsMod.collection(dbInstance, "incoming_leads"));
+    const demoRegex = /^\[(ejemplo|prueba)/i;
+    const targets = snap.docs.filter((d) => demoRegex.test(String(d.data()?.empresa || "")));
+    await Promise.all(targets.map((d) => fsMod.deleteDoc(d.ref)));
+    return targets.length;
+  } catch {
+    return 0;
   }
 }
