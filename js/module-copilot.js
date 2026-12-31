@@ -33,6 +33,7 @@ const todayIso = () => fmtLocalIso(new Date());
 const QUICK_CHIPS = [
   { label: "🧭 Tour para Luis Manuel", query: "Tour para Luis Manuel" },
   { label: "⚡ ¿Qué sigue hoy?", query: "¿Qué sigue hoy?" },
+  { label: "📞 Guión 15 min / Objeciones", query: "Guión de llamada 15 min y objeciones" },
   { label: "📄 Cotizar PDF", query: "¿Cómo hago una cotización en PDF?" },
   { label: "🔎 Cargar DENUE", query: "¿Cómo descargo y subo el DENUE INEGI?" },
   { label: "💰 Precios 70/30", query: "Precios y acuerdo 70/30" },
@@ -255,6 +256,23 @@ function resolveReply(rawQuery, state) {
   // 0. Tour interactivo
   if (/tour|recorrido|tutorial|primera vez|ensena|mostrar la app|guia para luis/.test(q)) {
     return TOUR_STEPS[1];
+  }
+
+  // 0B. Guión de llamada 15 min y objeciones
+  if (/guion|objecion|llamada 15|ya tengo contador|esta caro|descuento|cerrar venta|solo.*precio/.test(q)) {
+    return {
+      html: [
+        "<strong>Modo Llamada 15 min + Antídotos de Objeciones:</strong>",
+        "• <b>“Ya tengo contador”:</b> pregunta si le entregan Pre-Cierre el Día 10 y le explican sus números en español.",
+        "• <b>“Está caro”:</b> recuerda que $1,500 solo sube declaraciones el día 16; SOLFICAD incluye 4 frentes + 38 años de criterio.",
+        "• <b>“Solo pásame precios”:</b> pide 3 datos (régimen, empleados, atrasos) antes de mandar PDF.",
+        "Abre el acordeón completo o úsalo directo dentro de cualquier tarjeta del CRM."
+      ].join("<br/>"),
+      actions: [
+        { label: "📞 Abrir Modo Llamada + Objeciones", action: "modal:callcoach", primary: true },
+        { label: "Abrir CRM Ventas", action: "crm" }
+      ]
+    };
   }
 
   // 1. Resumen en vivo
