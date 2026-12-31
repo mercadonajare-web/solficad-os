@@ -134,7 +134,7 @@ export const QUICK_REPLIES = [
   {
     key: "/frio_gdl",
     label: "Prospección GDL",
-    build: (p) => `Hola ${p?.contacto || ""}, mucho gusto. Soy Emmanuel Mercado de *SOLFICAD* (despacho contable y fiscal en Guadalajara y Zapopan desde 1988). Vi el perfil de *${p?.empresa || "tu negocio"}* y quería compartirte una idea rápida: entregamos **Pre-Cierre el Día 10** para que nunca te sorprendan los impuestos el 17. ¿Te haría sentido que lo revisemos en 5 min?`
+    build: (p) => `Hola ${p?.contacto || ""}, mucho gusto. Soy Emmanuel Mercado de *SOLFICAD* (despacho contable y fiscal en Guadalajara y Zapopan desde 1988). Vi el perfil de *${p?.empresa || "tu negocio"}* y quería compartirte una idea rápida: entregamos *Pre-Cierre el Día 10* para que nunca te sorprendan los impuestos el 17. ¿Te haría sentido que lo revisemos en 5 min?`
   },
   {
     key: "/hola",
@@ -888,7 +888,7 @@ export function getSeedData() {
   };
 }
 
-function hydrateV3(parsed) {
+export function hydrateV3(parsed) {
   const seed = getSeedData();
   const baseSettings = {
     ...seed.settings,
@@ -1090,6 +1090,10 @@ class LocalStoreAdapter {
     } catch {
       return false;
     }
+  }
+
+  hydrate(parsed) {
+    return hydrateV3(parsed || {});
   }
 
   resetToSeed() {
