@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=313";
+} from "./store.js?v=314";
 
 import {
   executeRobots,
@@ -34,19 +34,26 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=313";
+} from "./modules-enterprise.js?v=314";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=313";
-import { initCopilot } from "./module-copilot.js?v=313";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=313";
-import { openCallCoachModal } from "./module-call-coach.js?v=313";
+import { renderProspeccionView } from "./module-prospeccion.js?v=314";
+import { initCopilot } from "./module-copilot.js?v=314";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=314";
+import { openCallCoachModal } from "./module-call-coach.js?v=314";
+import {
+  IMSS_ISN_OPTIONS,
+  CARPETA_OPTIONS,
+  computeExecMetrics,
+  buildExecReportSummaryText,
+  printExecutiveReportPDF
+} from "./module-exec-report.js?v=314";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=313";
+} from "./firebase-config.js?v=314";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -58,7 +65,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=313";
+} from "./cloud-firebase.js?v=314";
 
 let state = store.load();
 let activeView = "hoy";
@@ -942,6 +949,7 @@ $("mxNewMonthBtn")?.addEventListener("click", () => {
       iguala: Number(c.iguala) || 0
     });
     if (c.monthlyHistory.length > 24) c.monthlyHistory = c.monthlyHistory.slice(0, 24);
+    if (c.precierre && pcTotal > 0) c.precierre.impuestoMesAnterior = pcTotal;
     c.matrix = freshMatrix();
     c.clientTasks = freshClientTasks();
   });
@@ -1180,12 +1188,60 @@ function renderC360Body(c) {
     };
     $("chaseDocsBtn").onclick = () => chaseMissingDocsWA(c.id);
   } else if (activeC360Tab === "precierre") {
-    c.precierre = c.precierre || { periodo: state.currentMonth, ingresos: 0, gastos: 0, isr: 0, iva: 0, retenciones: 0, isnImss: 0, notas: "" };
+    c.precierre = c.precierre || {
+      periodo: state.currentMonth,
+      ingresos: 0,
+      gastos: 0,
+      isr: 0,
+      iva: 0,
+      retenciones: 0,
+      isnImss: 0,
+      impuestoMesAnterior: Number(c.monthlyHistory?.[0]?.precierreTotal) || 0,
+      estatusImssIsn: "Al corriente",
+      carpetaEntregada: "En integración (entrega Día 15)",
+      notaLuisManuel: "",
+      notas: ""
+    };
     const pc = c.precierre;
-    const total = (Number(pc.isr) || 0) + (Number(pc.iva) || 0) + (Number(pc.retenciones) || 0) + (Number(pc.isnImss) || 0);
+    const prevDefault =
+      Number(pc.impuestoMesAnterior) > 0
+        ? Number(pc.impuestoMesAnterior)
+        : Number(c.monthlyHistory?.[0]?.precierreTotal) || 0;
+    const notaVal = pc.notaLuisManuel ?? pc.notas ?? "";
+    const imssVal = pc.estatusImssIsn || "Al corriente";
+    const carpetaVal = pc.carpetaEntregada || "En integración (entrega Día 15)";
+    const initMetrics = computeExecMetrics(c, { ...pc, impuestoMesAnterior: prevDefault }, state.currentMonth, MATRIX_COLS);
+
+    const buildLiveHtml = (m) => {
+      const deltaTxt =
+        m.deltaImpPct !== null
+          ? `${m.deltaImpPct > 0 ? "▲ +" : m.deltaImpPct < 0 ? "▼ " : "• "}${m.deltaImpPct}% vs mes ant.`
+          : "Sin comparativo previo";
+      const margenTxt = m.margenPct !== null ? `Margen est.: ${m.margenPct}%` : "Captura ingresos";
+      const cargaTxt = m.cargaFiscalPct !== null ? `Carga: ${m.cargaFiscalPct}%` : "Día 10";
+      return `
+        <div class="exec-semaforo-pills">
+          ${m.semaforo.map((s) => `<span class="exec-pill exec-pill-${s.tone}">${esc(s.label)}: ${esc(s.value)}</span>`).join("")}
+        </div>
+        <div class="exec-live-grid">
+          <div class="exec-live-card">
+            <span>Utilidad operativa est.</span>
+            <strong>${mxn(m.utilidadEst, 2)}</strong>
+            <small>${esc(margenTxt)}</small>
+          </div>
+          <div class="exec-live-card exec-live-ink">
+            <span>Total impuestos Día 10</span>
+            <strong>${mxn(m.totalImpuestos, 2)}</strong>
+            <small>${esc(deltaTxt)} · ${esc(cargaTxt)}</small>
+          </div>
+        </div>
+      `;
+    };
+
     body.innerHTML = `
       <div class="drawer-sec">
-        <span class="q-sec-lbl">Generador oficial — Hoja de Pre-Cierre Día 10</span>
+        <span class="q-sec-lbl">Reporte Ejecutivo Mensual "Nivel Boutique" — Día 10</span>
+        <div class="exec-live-box" id="pcLiveSummary">${buildLiveHtml(initMetrics)}</div>
         <label>Periodo fiscal<input id="pcPeriodo" type="text" value="${esc(pc.periodo || state.currentMonth)}" /></label>
         <div class="form-row">
           <label>Ingresos facturados ($)<input id="pcIng" type="number" step="100" value="${pc.ingresos || 0}" /></label>
@@ -1199,22 +1255,33 @@ function renderC360Body(c) {
           <label>Retenciones ISR/IVA ($)<input id="pcRet" type="number" step="10" value="${pc.retenciones || 0}" /></label>
           <label>ISN Jalisco (Día 12) / IMSS ($)<input id="pcIsn" type="number" step="10" value="${pc.isnImss || 0}" /></label>
         </div>
-        <label>Observaciones para dirección<textarea id="pcNotas" rows="2">${esc(pc.notas || "")}</textarea></label>
-        <div class="pc-total-bar"><span>Total estimado a prever</span><strong id="pcTotalLive">${mxn(total, 2)} MXN</strong></div>
+        <div class="form-row">
+          <label>Impuestos mes anterior ($)<input id="pcPrevImp" type="number" step="10" value="${prevDefault}" /></label>
+          <label>Estatus IMSS / ISN Jalisco
+            <select id="pcImssIsn">
+              ${IMSS_ISN_OPTIONS.map((opt) => `<option value="${esc(opt)}" ${imssVal === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+        <label>Carpeta de acuses / entregables
+          <select id="pcCarpeta">
+            ${CARPETA_OPTIONS.map((opt) => `<option value="${esc(opt)}" ${carpetaVal === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+          </select>
+        </label>
+        <label>Nota personal de Luis Manuel Mercado<textarea id="pcNotas" rows="3" placeholder="Recomendación ejecutiva, alerta de deducibles o mensaje cercano para dirección...">${esc(notaVal)}</textarea></label>
         <div class="btn-pair">
           <button type="button" class="btn btn-outline" id="pcSaveBtn">Guardar Estimado</button>
-          <button type="button" class="btn btn-terra" id="pcPrintBtn">Imprimir PDF Día 10</button>
+          <button type="button" class="btn btn-terra" id="pcPrintBtn">🖨 Reporte Ejecutivo PDF</button>
         </div>
-        <button type="button" class="btn btn-wa btn-full" id="pcWaBtn">↗ Enviar resumen por WhatsApp</button>
+        <div class="btn-pair">
+          <button type="button" class="btn btn-outline" id="pcCopyBtn">📋 Copiar resumen</button>
+          <button type="button" class="btn btn-wa" id="pcWaBtn">↗ Enviar por WhatsApp</button>
+        </div>
       </div>
     `;
-    const syncTotal = () => {
-      const sum = (Number($("pcIsr").value) || 0) + (Number($("pcIva").value) || 0) + (Number($("pcRet").value) || 0) + (Number($("pcIsn").value) || 0);
-      $("pcTotalLive").textContent = `${mxn(sum, 2)} MXN`;
-    };
-    ["pcIsr", "pcIva", "pcRet", "pcIsn"].forEach((id) => $(id).addEventListener("input", syncTotal));
-    const savePc = () => {
-      c.precierre = {
+    const readPcDraft = () => {
+      const noteText = $("pcNotas").value.trim();
+      return {
         periodo: $("pcPeriodo").value.trim(),
         ingresos: Number($("pcIng").value) || 0,
         gastos: Number($("pcGas").value) || 0,
@@ -1222,17 +1289,46 @@ function renderC360Body(c) {
         iva: Number($("pcIva").value) || 0,
         retenciones: Number($("pcRet").value) || 0,
         isnImss: Number($("pcIsn").value) || 0,
-        notas: $("pcNotas").value.trim()
+        impuestoMesAnterior: Number($("pcPrevImp").value) || 0,
+        estatusImssIsn: $("pcImssIsn").value,
+        carpetaEntregada: $("pcCarpeta").value,
+        notaLuisManuel: noteText,
+        notas: noteText
       };
+    };
+    const syncLive = () => {
+      const liveMetrics = computeExecMetrics(c, readPcDraft(), state.currentMonth, MATRIX_COLS);
+      $("pcLiveSummary").innerHTML = buildLiveHtml(liveMetrics);
+    };
+    ["pcIng", "pcGas", "pcIsr", "pcIva", "pcRet", "pcIsn", "pcPrevImp", "pcImssIsn", "pcCarpeta"].forEach((id) => {
+      $(id).addEventListener("input", syncLive);
+      $(id).addEventListener("change", syncLive);
+    });
+    const savePc = () => {
+      c.precierre = readPcDraft();
       persist();
     };
-    $("pcSaveBtn").onclick = () => { savePc(); toast("Estimado de Pre-Cierre guardado."); };
+    $("pcSaveBtn").onclick = () => { savePc(); toast("Reporte Ejecutivo Día 10 guardado."); };
     $("pcPrintBtn").onclick = () => { savePc(); printPreCierrePDF(c); };
+    $("pcCopyBtn").onclick = async () => {
+      savePc();
+      const text = buildExecReportSummaryText(c, { currentMonth: state.currentMonth, matrixCols: MATRIX_COLS });
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("Resumen ejecutivo copiado al portapapeles.");
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        toast("Resumen ejecutivo copiado.");
+      }
+    };
     $("pcWaBtn").onclick = () => {
       savePc();
-      const p = c.precierre;
-      const tot = p.isr + p.iva + p.retenciones + p.isnImss;
-      const msg = `Hola ${c.contacto || ""}, te comparto tu *Pre-Cierre Fiscal Día 10* de *${c.empresa}* (${p.periodo}):\n• ISR estimado: ${mxn(p.isr, 2)}\n• IVA estimado: ${mxn(p.iva, 2)}\n• Retenciones: ${mxn(p.retenciones, 2)}\n• ISN Jalisco / IMSS: ${mxn(p.isnImss, 2)}\n*Total estimado a prever: ${mxn(tot, 2)} MXN*\n\nTe envío el PDF formal en breve. — SOLFICAD`;
+      const msg = buildExecReportSummaryText(c, { currentMonth: state.currentMonth, matrixCols: MATRIX_COLS });
       openWa(c.telefono, msg);
     };
   } else if (activeC360Tab === "expediente") {
@@ -1336,76 +1432,11 @@ function renderC360Body(c) {
 }
 
 function printPreCierrePDF(c) {
-  const p = c.precierre || {};
-  const tot = (Number(p.isr) || 0) + (Number(p.iva) || 0) + (Number(p.retenciones) || 0) + (Number(p.isnImss) || 0);
-  const sheet = $("precierrePrintSheet");
-  sheet.className = "precierre-print-sheet pc-sheet";
-  sheet.innerHTML = `
-    <svg class="sheet-watermark" viewBox="0 0 120 120" fill="none"><path d="M60 8L106 26.5V58.5C106 86 86.2 105.5 60 113C33.8 105.5 14 86 14 58.5V26.5L60 8Z" stroke="#102132" stroke-width="2.4"/><path d="M60 17L97 31.8V57.8C97 80.5 80.8 96.4 60 103.5C39.2 96.4 23 80.5 23 57.8V31.8L60 17Z" stroke="#A68034" stroke-width="1.3"/><path d="M74 42C74 36.2 68 32.5 59.5 32.5C50.8 32.5 45 36.8 45 42.5C45 48.4 50.6 51 60.5 53.6C70.6 56.2 76 59.5 76 67.2C76 74.8 69.2 80 59.2 80C50.2 80 43.8 75.8 43.2 69.5" stroke="#102132" stroke-width="3.6" stroke-linecap="round"/></svg>
-    <header class="sheet-top sheet-layer">
-      <div class="sheet-brand">
-        <svg class="sheet-crest" viewBox="0 0 36 36" fill="none"><path d="M18 2.5L31 7.8V17.6C31 25.5 25.4 31 18 33.4C10.6 31 5 25.5 5 17.6V7.8L18 2.5Z" fill="#102132"/><path d="M18 5.2L28.5 9.5V17.4C28.5 23.9 23.9 28.5 18 30.6C12.1 28.5 7.5 23.9 7.5 17.4V9.5L18 5.2Z" stroke="#C59B43" stroke-width="0.95"/><path d="M21.8 12.6C21.8 11 20.1 9.9 17.8 9.9C15.4 9.9 13.9 11.1 13.9 12.7C13.9 14.3 15.4 15 18.1 15.7C20.8 16.4 22.3 17.3 22.3 19.4C22.3 21.5 20.4 22.9 17.7 22.9C15.3 22.9 13.5 21.8 13.4 20.1" stroke="#E5C675" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <div>
-          <div class="sheet-word">SOLFICAD</div>
-          <div class="sheet-full">Soluciones Fiscales, Administrativas y Contables</div>
-          <div class="sheet-orig">Desde 1988 · Guadalajara y Zapopan, Jalisco</div>
-        </div>
-      </div>
-      <div class="sheet-folio-box">
-        <span class="folio-k">Hoja de Pre-Cierre Día 10</span>
-        <div><span>Periodo</span><strong>${esc(p.periodo || state.currentMonth)}</strong></div>
-        <div><span>Emisión</span><strong>${todayIso()}</strong></div>
-        <div><span>Opinión 32-D</span><strong>${esc(c.opinion32d || "Positiva")}</strong></div>
-      </div>
-    </header>
-    <section class="sheet-meta sheet-layer">
-      <div><span>Empresa / Cliente</span><strong>${esc(c.empresa)}</strong><small>${esc(c.contacto || "")}</small></div>
-      <div><span>RFC</span><strong>${esc(c.rfc || "—")}</strong><small>${esc(satDeadlineHint(c.rfc))}</small></div>
-      <div><span>Régimen Fiscal</span><strong>${esc(c.regimen)}</strong></div>
-      <div><span>Responsable</span><strong>${esc(c.assignee || "Emmanuel")}</strong><small>CONTPAQi Multi RFC</small></div>
-    </section>
-    <p class="sheet-intro sheet-layer">Compartimos el <strong>estimado fiscal anticipado correspondiente al Día 10</strong>, para que su dirección cuente con visibilidad clara de flujo de efectivo antes del vencimiento del <strong>ISN Jalisco (día 12)</strong> y declaraciones federales.</p>
-    <section class="sheet-sec sheet-layer">
-      <div class="s-bar"><span>Resumen Operativo del Periodo</span><small>CIFRAS EN MXN</small></div>
-      <table class="p-table">
-        <tbody>
-          <tr><td><strong>Ingresos facturados / cobrados del mes</strong></td><td>Acumulado</td><td class="r">${mxn(p.ingresos || 0, 2)} MXN</td></tr>
-          <tr><td><strong>Gastos y deducciones con CFDI 4.0 válido</strong></td><td>Acumulado</td><td class="r">${mxn(p.gastos || 0, 2)} MXN</td></tr>
-        </tbody>
-      </table>
-    </section>
-    <section class="sheet-sec sheet-layer">
-      <div class="s-bar"><span>Estimado de Impuestos a Prever</span><small>PRELIMINAR DÍA 10</small></div>
-      <table class="p-table">
-        <thead><tr><th>Contribución</th><th>Referencia</th><th class="r">Importe Estimado</th></tr></thead>
-        <tbody>
-          <tr><td><strong>ISR Provisional</strong><small>Impuesto sobre la renta del periodo</small></td><td>Federal (SAT)</td><td class="r">${mxn(p.isr || 0, 2)} MXN</td></tr>
-          <tr><td><strong>IVA Estimado</strong><small>Cobrado menos acreditable</small></td><td>Federal (SAT)</td><td class="r">${mxn(p.iva || 0, 2)} MXN</td></tr>
-          <tr><td><strong>Retenciones ISR / IVA</strong><small>Sueldos, honorarios, arrendamiento o fletes</small></td><td>Federal (SAT)</td><td class="r">${mxn(p.retenciones || 0, 2)} MXN</td></tr>
-          <tr><td><strong>ISN Jalisco / Cuotas IMSS</strong><small>Vencimiento estatal Jalisco día 12</small></td><td>Estatal / Patronal</td><td class="r">${mxn(p.isnImss || 0, 2)} MXN</td></tr>
-          <tr style="background:#F1ECE1;"><td><strong style="font-size:10pt;">TOTAL ESTIMADO A PREVER</strong></td><td><strong>Mes en curso</strong></td><td class="r" style="font-size:10.5pt;font-weight:700;">${mxn(tot, 2)} MXN</td></tr>
-        </tbody>
-      </table>
-      <p class="p-terms">Este documento es una estimación preventiva elaborada al corte del Día 10. Las líneas de captura definitivas y acuses oficiales se entregan el Día 15.</p>
-    </section>
-    <div class="sheet-note sheet-layer"><span>Observaciones del despacho:</span><p>${esc(p.notas || "Sin incidencias extraordinarias detectadas al corte del Día 10.")}</p></div>
-    <footer class="sheet-ftr sheet-layer">
-      <div class="s-sigs">
-        <div><div class="sh">Luis Manuel Mercado</div><div class="sl"></div><strong>Luis Manuel Mercado</strong><small>Dirección Contable y Fiscal</small></div>
-        <div><div class="sh">Emmanuel Mercado</div><div class="sl"></div><strong>Emmanuel Mercado</strong><small>Socio Operativo</small></div>
-      </div>
-      <div class="s-stamp"><svg viewBox="0 0 110 110"><defs><path id="pcStP" d="M 55, 55 m -40, 0 a 40,40 0 1,1 80,0 a 40,40 0 1,1 -80,0"/></defs><circle cx="55" cy="55" r="51" fill="none" stroke="#102132" stroke-width="1.6"/><circle cx="55" cy="55" r="47.5" fill="none" stroke="#102132" stroke-width="0.7" stroke-dasharray="2.5 2"/><circle cx="55" cy="55" r="30" fill="none" stroke="#A68034" stroke-width="0.9"/><text font-size="6.85" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" fill="#102132" letter-spacing="1.45"><textPath href="#pcStP">SOLFICAD • DESDE 1988 • GDL Y ZAPOPAN •</textPath></text><text x="55" y="57" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="600" font-size="25" fill="#102132">S</text><text x="55" y="70" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-weight="500" font-size="6.2" fill="#A68034" letter-spacing="0.8">38 AÑOS</text></svg></div>
-      <div class="s-contact"><span><b>WhatsApp</b> 33 2620 7908</span><span><b>Correo</b> solficad@gmail.com</span><span>mercadonajare-web.github.io/solficad</span></div>
-    </footer>
-  `;
-  const prevTitle = document.title;
-  document.title = `PreCierre_Dia10_${(c.empresa || "SOLFICAD").replace(/\s+/g, "_")}`;
-  document.body.classList.add("printing-precierre");
-  window.print();
-  setTimeout(() => {
-    document.body.classList.remove("printing-precierre");
-    document.title = prevTitle;
-  }, 400);
+  printExecutiveReportPDF(c, {
+    currentMonth: state.currentMonth,
+    matrixCols: MATRIX_COLS,
+    satDeadlineHint
+  });
 }
 
 /* ==========================================================================
