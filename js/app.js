@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=34";
+} from "./store.js?v=35";
 
 import {
   executeRobots,
@@ -34,16 +34,17 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=34";
+} from "./modules-enterprise.js?v=35";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=34";
+import { renderProspeccionView } from "./module-prospeccion.js?v=35";
+import { initCopilot } from "./module-copilot.js?v=35";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=34";
+} from "./firebase-config.js?v=35";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -55,7 +56,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=34";
+} from "./cloud-firebase.js?v=35";
 
 let state = store.load();
 let activeView = "hoy";
@@ -2182,10 +2183,12 @@ async function bootFirebaseIfConfigured() {
         if (user) {
           $("authGate")?.classList.add("is-hidden");
           refreshCloudSettingsUI();
+          copilot?.refreshWelcome?.();
           toast(`Conectado en vivo (${user.email}).`);
         } else {
           $("authGate")?.classList.remove("is-hidden");
           refreshCloudSettingsUI();
+          copilot?.refreshWelcome?.();
         }
       },
       onWorkspaceMissing: () => {
@@ -2637,6 +2640,52 @@ store.initDiskSync((diskState, connected) => {
     switchView(activeView);
   }
 });
+function handleCopilotNavigate(actionKey) {
+  const key = String(actionKey || "").trim();
+  if (!key) return;
+  const views = ["hoy", "tareas", "calendario", "matriz", "clientes", "prospeccion", "crm", "robots", "cotizador", "bandeja", "analitica", "ajustes"];
+  if (views.includes(key)) {
+    switchView(key);
+    return;
+  }
+  if (key.startsWith("prospeccion:")) {
+    prospUiState.tab = key.split(":")[1] || "pre";
+    switchView("prospeccion");
+    return;
+  }
+  if (key.startsWith("bandeja:")) {
+    inboxTab = key.split(":")[1] || "chats";
+    switchView("bandeja");
+    return;
+  }
+  if (key === "modal:prospect") { switchView("crm"); openProspectModal(); return; }
+  if (key === "modal:client") { switchView("clientes"); openClientModal(); return; }
+  if (key === "modal:task") { switchView("tareas"); openTaskModal(); return; }
+  if (key === "modal:event") { switchView("calendario"); openEventModal(); return; }
+  if (key === "modal:robot") { switchView("robots"); openRobotModal(); return; }
+  if (key === "feed") { openFeedDrawer(); return; }
+  if (key.startsWith("prospect:")) {
+    const id = key.slice("prospect:".length);
+    switchView("crm");
+    openDrawer(id);
+    return;
+  }
+  if (key.startsWith("client:")) {
+    const parts = key.split(":");
+    const cid = parts[1];
+    const tab = parts[2] || "fiscal";
+    switchView("clientes");
+    openClient360(cid, tab);
+  }
+}
+
+const copilot = initCopilot({
+  getState: () => state,
+  getUserEmail: () => getCloudUserEmail(),
+  navigate: handleCopilotNavigate,
+  toast
+});
+
 bootFirebaseIfConfigured();
 try {
   const qs = new URLSearchParams(location.search);
