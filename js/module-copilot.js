@@ -27,7 +27,8 @@ const norm = (s) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const fmtLocalIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayIso = () => fmtLocalIso(new Date());
 
 const QUICK_CHIPS = [
   { label: "🧭 Tour para Luis Manuel", query: "Tour para Luis Manuel" },
@@ -130,7 +131,7 @@ function buildWelcomeHtml(email) {
 }
 
 function buildLiveSummary(state) {
-  const clients = state?.clients || [];
+  const clients = (state?.clients || []).filter((c) => (c.status || "activo") !== "inactivo");
   const prospects = state?.prospects || [];
   const preList = state?.preProspects || [];
   const tasks = state?.tasks || [];
@@ -144,14 +145,14 @@ function buildLiveSummary(state) {
   const lmShare = monthlyRev - emShare;
   const pctGoal = goal > 0 ? Math.min(100, Math.round((emShare / goal) * 100)) : 0;
 
-  const activePros = prospects.filter((p) => !["Ganado", "Perdido"].includes(p.etapa));
+  const activePros = prospects.filter((p) => !["Cerrado", "Ganado", "Perdido"].includes(p.etapa));
   const openTasks = tasks.filter((t) => t.status !== "completada");
   const overdueTasks = openTasks.filter((t) => t.dueDate && t.dueDate < todayIso());
   const blockedCells = clients.reduce((acc, c) => {
     const vals = Object.values(c.matrix || {});
     return acc + vals.filter((v) => v === "cliente").length;
   }, 0);
-  const voboPending = prospects.filter((p) => !["Ganado", "Perdido"].includes(p.etapa) && !p.voboLuis && ["Diagnóstico", "Cotizado"].includes(p.etapa)).length;
+  const voboPending = prospects.filter((p) => !["Cerrado", "Ganado", "Perdido"].includes(p.etapa) && !p.voboLuis && ["Diagnóstico", "Cotizado"].includes(p.etapa)).length;
 
   const lines = [
     `<strong>Resumen en vivo del despacho:</strong>`,
