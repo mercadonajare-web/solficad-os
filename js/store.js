@@ -1020,6 +1020,7 @@ class LocalStoreAdapter {
   }
 
   async initDiskSync(onLoaded) {
+    if (!["127.0.0.1", "localhost"].includes(location.hostname)) return false;
     try {
       const infoRes = await fetch("/api/info", { cache: "no-store" });
       if (!infoRes.ok) return false;
