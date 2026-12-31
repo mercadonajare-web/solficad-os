@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=35";
+} from "./store.js?v=36";
 
 import {
   executeRobots,
@@ -34,17 +34,17 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=35";
+} from "./modules-enterprise.js?v=36";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=35";
-import { initCopilot } from "./module-copilot.js?v=35";
+import { renderProspeccionView } from "./module-prospeccion.js?v=36";
+import { initCopilot } from "./module-copilot.js?v=36";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=35";
+} from "./firebase-config.js?v=36";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -56,7 +56,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=35";
+} from "./cloud-firebase.js?v=36";
 
 let state = store.load();
 let activeView = "hoy";
