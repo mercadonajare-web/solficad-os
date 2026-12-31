@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=38";
+} from "./store.js?v=39";
 
 import {
   executeRobots,
@@ -34,17 +34,17 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=38";
+} from "./modules-enterprise.js?v=39";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=38";
-import { initCopilot } from "./module-copilot.js?v=38";
+import { renderProspeccionView } from "./module-prospeccion.js?v=39";
+import { initCopilot } from "./module-copilot.js?v=39";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=38";
+} from "./firebase-config.js?v=39";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -56,7 +56,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=38";
+} from "./cloud-firebase.js?v=39";
 
 let state = store.load();
 let activeView = "hoy";
@@ -249,6 +249,7 @@ function getProspCtx() {
     toast,
     pushFeed,
     openSafeWaModal,
+    openSafeMailModal,
     promotePreToCrm,
     flushCloud: () => (isCloudSignedIn() ? saveWorkspaceToCloud(state) : Promise.resolve(false))
   };
@@ -307,6 +308,79 @@ function openSafeWaModal(item) {
     closeModal();
     openWa(item.telefono, msg);
     if (activeView === "prospeccion") renderProspeccionView(getProspCtx(), prospUiState);
+  };
+}
+
+function openSafeMailModal(item) {
+  const to = String(item.correo || "").trim();
+  const defaultSubj = `Pre-Cierre Fiscal Día 10 para ${item.empresa} — SOLFICAD`;
+
+  $("modalTitle").textContent = "Enviar Correo (1 a 1)";
+  $("modalForm").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--sand);border:1px solid var(--rule);border-radius:7px;padding:8px 10px;">
+      <p style="margin:0;font-size:0.78rem;color:var(--ink);">Destino: <strong>${esc(item.empresa)}</strong> · <span class="mono-num">${esc(to)}</span></p>
+      <button type="button" class="btn btn-outline btn-sm" id="mCopyEmailOnlyBtn">Copiar correo</button>
+    </div>
+    <label>Plantilla personalizada
+      <select id="safeMailTpl">${PROSPECT_SCRIPTS.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join("")}</select>
+    </label>
+    <label>Asunto
+      <input type="text" id="safeMailSubj" value="${esc(defaultSubj)}" />
+    </label>
+    <label>Mensaje editable antes de enviar
+      <textarea id="safeMailBody" rows="6">${esc(PROSPECT_SCRIPTS[0].build(item))}</textarea>
+    </label>
+    <div class="modal-actions" style="flex-wrap:wrap;">
+      <button type="button" class="btn btn-outline" id="mCancelBtn">Cancelar</button>
+      <button type="button" class="btn btn-outline" id="mCopyMailAllBtn">Copiar texto</button>
+      <button type="button" class="btn btn-outline" id="mMailtoFallbackBtn">App de correo</button>
+      <button type="submit" class="btn btn-terra">Abrir en Gmail Web ↗</button>
+    </div>
+  `;
+  $("modalBackdrop").classList.remove("is-hidden");
+
+  const markMailSent = () => {
+    if (item.status !== "en_crm") item.status = "contactado";
+    logProspecting("touch", 1);
+    pushFeed("crm", "✉ Correo de prospección", `${item.empresa} (${to})`, "");
+    persist();
+    if (activeView === "prospeccion") renderProspeccionView(getProspCtx(), prospUiState);
+  };
+
+  $("mCancelBtn").onclick = closeModal;
+  $("mCopyEmailOnlyBtn").onclick = async () => {
+    try { await navigator.clipboard.writeText(to); toast("Dirección de correo copiada."); }
+    catch { toast(to); }
+  };
+  $("safeMailTpl").onchange = () => {
+    const sc = PROSPECT_SCRIPTS.find((x) => x.id === $("safeMailTpl").value) || PROSPECT_SCRIPTS[0];
+    $("safeMailBody").value = sc.build(item);
+  };
+  $("mCopyMailAllBtn").onclick = async () => {
+    const subj = $("safeMailSubj").value.trim();
+    const body = $("safeMailBody").value.trim();
+    const full = `Para: ${to}\nAsunto: ${subj}\n\n${body}`;
+    try { await navigator.clipboard.writeText(full); } catch {}
+    markMailSent();
+    closeModal();
+    toast("Correo, asunto y texto copiados.");
+  };
+  $("mMailtoFallbackBtn").onclick = () => {
+    const subj = $("safeMailSubj").value.trim();
+    const body = $("safeMailBody").value.trim();
+    markMailSent();
+    closeModal();
+    window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+  };
+  $("modalForm").onsubmit = (e) => {
+    e.preventDefault();
+    const subj = $("safeMailSubj").value.trim();
+    const body = $("safeMailBody").value.trim();
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+    window.open(gmailUrl, "_blank", "noopener");
+    markMailSent();
+    closeModal();
+    toast("Abriendo Gmail con el correo listo.");
   };
 }
 
