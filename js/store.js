@@ -306,8 +306,8 @@ export function getSeedData() {
         cooldownSeconds: 90
       },
       social: {
-        igUrl: "https://instagram.com/",
-        fbUrl: "https://facebook.com/",
+        igUrl: "https://www.instagram.com/solficad/",
+        fbUrl: "https://www.facebook.com/solficad/",
         metaInboxUrl: "https://business.facebook.com/latest/inbox/all",
         siteUrl: "https://mercadonajare-web.github.io/solficad/",
         webhookUrl: ""
@@ -897,18 +897,25 @@ function hydrateV3(parsed) {
       cooldownSeconds: 90
     },
     social: {
-      igUrl: "https://instagram.com/",
-      fbUrl: "https://facebook.com/",
+      igUrl: "https://www.instagram.com/solficad/",
+      fbUrl: "https://www.facebook.com/solficad/",
       metaInboxUrl: "https://business.facebook.com/latest/inbox/all",
       siteUrl: "https://mercadonajare-web.github.io/solficad/",
       webhookUrl: ""
     }
   };
+  const mergedSocial = { ...baseSettings.social, ...(parsed.settings?.social || {}) };
+  if (!mergedSocial.igUrl || mergedSocial.igUrl === "https://instagram.com/") {
+    mergedSocial.igUrl = "https://www.instagram.com/solficad/";
+  }
+  if (!mergedSocial.fbUrl || mergedSocial.fbUrl === "https://facebook.com/") {
+    mergedSocial.fbUrl = "https://www.facebook.com/solficad/";
+  }
   const mergedSettings = {
     ...baseSettings,
     ...(parsed.settings || {}),
     safetyLimits: { ...baseSettings.safetyLimits, ...(parsed.settings?.safetyLimits || {}) },
-    social: { ...baseSettings.social, ...(parsed.settings?.social || {}) }
+    social: mergedSocial
   };
 
   // Migración suave de etapa legacy "Filtrado" -> "Calificado"
