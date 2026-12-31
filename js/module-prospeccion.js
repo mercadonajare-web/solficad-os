@@ -4,7 +4,7 @@
     Guardia Anti-Spam Meta / WhatsApp · Lista No Contactar)
    ========================================================================== */
 
-import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=311";
+import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=312";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -12,7 +12,8 @@ const normDigits = (p) => String(p || "").replace(/\D/g, "").slice(-10);
 const hasValidPhone = (p) => normDigits(p).length >= 7;
 const hasValidEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || "").trim());
 const normName = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9áéíóúñ]/g, "");
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const fmtLocalIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayIso = () => fmtLocalIso(new Date());
 
 function detectDelimiter(headerLine) {
   const counts = [
