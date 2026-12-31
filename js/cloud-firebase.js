@@ -194,3 +194,15 @@ export async function markLeadProcessed(leadId) {
     return false;
   }
 }
+
+export async function deleteIncomingLead(leadId) {
+  if (!isCloudSignedIn() || !leadId) return false;
+  try {
+    const { fsMod } = await loadFirebaseSdk();
+    const leadRef = fsMod.doc(dbInstance, "incoming_leads", leadId);
+    await fsMod.deleteDoc(leadRef);
+    return true;
+  } catch {
+    return false;
+  }
+}
