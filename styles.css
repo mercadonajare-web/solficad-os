@@ -1458,6 +1458,259 @@ label + label { margin-top: 7px; }
 }
 
 /* ==========================================================================
+   V3.14: REPORTE EJECUTIVO MENSUAL "NIVEL BOUTIQUE" (DRAWER + 1 PÁG. CARTA)
+   ========================================================================== */
+.exec-live-box {
+  background: var(--alabaster);
+  border: 1px solid var(--rule-strong);
+  border-top: 3px solid var(--brass);
+  border-radius: 9px;
+  padding: 10px 11px;
+  display: grid;
+  gap: 8px;
+}
+.exec-semaforo-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.exec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.exec-pill-ok { background: #E7F2EC; color: #1E4A35; border-color: rgba(46,90,68,0.28); }
+.exec-pill-warn { background: #FEF3C7; color: #92400E; border-color: rgba(217,119,6,0.3); }
+.exec-pill-bad { background: #FEE2E2; color: #991B1B; border-color: rgba(220,38,38,0.28); }
+.exec-pill-neutral { background: #ECE8E0; color: #52606D; border-color: var(--rule-strong); }
+
+.exec-live-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.exec-live-card {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 8px 10px;
+  display: grid;
+  gap: 1px;
+}
+.exec-live-card span {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.exec-live-card strong {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  color: var(--ink);
+}
+.exec-live-card small {
+  font-size: 0.67rem;
+  color: var(--muted);
+}
+.exec-live-ink {
+  background: var(--ink);
+  border-color: var(--ink);
+  border-left: 3px solid var(--gold);
+}
+.exec-live-ink span { color: rgba(250,247,242,0.72); }
+.exec-live-ink strong { color: var(--gold); }
+.exec-live-ink small { color: rgba(250,247,242,0.78); }
+
+/* Hoja imprimible Carta (estrictamente 1 página: 215.9mm × 278.8mm) */
+.exec-sheet {
+  padding: 9.5mm 13mm 9mm !important;
+  background: #FFFDF9;
+}
+.exec-top { padding-bottom: 3.2mm; }
+.exec-meta { margin-bottom: 3.2mm; }
+.exec-meta > div { padding: 2.4mm 2.6mm; }
+.exec-sec { margin-bottom: 3.2mm; }
+.exec-sec-label {
+  font-size: 6.1pt;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #62707D;
+  margin-bottom: 1.8mm;
+}
+.exec-health-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2.6mm;
+}
+.exec-health-card {
+  background: #FAF7F2;
+  border: 1px solid #DDD3C2;
+  border-top: 2.5px solid #62707D;
+  border-radius: 4px;
+  padding: 2.2mm 2.6mm;
+  display: grid;
+  gap: 1px;
+}
+.exec-health-card span {
+  font-size: 5.8pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #62707D;
+}
+.exec-health-card strong {
+  font-size: 7.4pt;
+  color: #102132;
+  line-height: 1.25;
+}
+.exec-health-card em {
+  font-style: normal;
+  font-size: 6.4pt;
+  margin-right: 2px;
+}
+.exec-health-card.is-ok { border-top-color: #2E5A44; background: #F4F9F6; }
+.exec-health-card.is-ok em { color: #2E5A44; }
+.exec-health-card.is-warn { border-top-color: #D97706; background: #FFFBF0; }
+.exec-health-card.is-warn em { color: #B45309; }
+.exec-health-card.is-bad { border-top-color: #DC2626; background: #FEF4F4; }
+.exec-health-card.is-bad em { color: #B91C1C; }
+.exec-health-card.is-neutral { border-top-color: #7B8794; }
+.exec-health-card.is-neutral em { color: #7B8794; }
+
+.exec-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3mm;
+}
+.exec-kpi-box {
+  background: #FAF7F2;
+  border: 1px solid #DDD3C2;
+  border-top: 2.5px solid #A68034;
+  border-radius: 5px;
+  padding: 2.8mm 3.4mm;
+  display: grid;
+  gap: 1.2mm;
+}
+.exec-kpi-box span {
+  font-size: 5.9pt;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #62707D;
+}
+.exec-kpi-box strong {
+  font-family: var(--font-mono);
+  font-size: 12.2pt;
+  font-weight: 600;
+  color: #102132;
+  line-height: 1.1;
+}
+.exec-kpi-box small {
+  font-size: 6.4pt;
+  color: #52606D;
+  line-height: 1.25;
+}
+.exec-kpi-box.is-sage {
+  border-top-color: #2E5A44;
+  background: #F4F9F6;
+}
+.exec-kpi-box.is-ink {
+  background: #102132;
+  border-color: #102132;
+  border-top: 2.5px solid #E5C675;
+}
+.exec-kpi-box.is-ink span { color: rgba(250,247,242,0.72); }
+.exec-kpi-box.is-ink strong { color: #E5C675; }
+.exec-kpi-box.is-ink small { color: rgba(250,247,242,0.8); }
+
+.exec-table td {
+  padding: 2mm 0 !important;
+  font-size: 8pt !important;
+}
+.exec-total-row td {
+  background: #F1ECE1;
+  padding: 2.4mm 2mm !important;
+  border-top: 1.5px solid #102132;
+}
+.exec-total-row strong { font-size: 9pt; }
+.exec-total-num { font-size: 10.2pt !important; font-weight: 700 !important; color: #102132 !important; }
+
+.exec-progress-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1.1fr 1fr;
+  gap: 3.5mm;
+  align-items: center;
+  background: #FAF7F2;
+  border: 1px solid #DDD3C2;
+  border-left: 3px solid #2E5A44;
+  border-radius: 5px;
+  padding: 2.6mm 3.4mm;
+  margin-bottom: 3.2mm;
+}
+.exec-prog-item { display: grid; gap: 1.4mm; }
+.exec-prog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 6.4pt;
+  color: #344454;
+}
+.exec-prog-head strong {
+  font-family: var(--font-mono);
+  font-size: 6.5pt;
+  color: #102132;
+}
+.exec-bar-track {
+  height: 5px;
+  background: #E4DDD0;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.exec-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+}
+.exec-bar-fill.is-sage { background: #2E5A44; }
+.exec-bar-fill.is-brass { background: #A68034; }
+.exec-prog-meta {
+  border-left: 1px solid #DDD3C2;
+  padding-left: 3mm;
+  display: grid;
+  gap: 1px;
+}
+.exec-prog-meta span {
+  font-size: 5.8pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #62707D;
+}
+.exec-prog-meta strong {
+  font-size: 7pt;
+  color: #102132;
+  line-height: 1.25;
+}
+.exec-lm-note {
+  max-height: 25mm;
+  overflow: hidden;
+  padding: 2.8mm 3.8mm !important;
+  margin-bottom: 3mm !important;
+}
+.exec-lm-note p {
+  font-size: 8.9pt !important;
+  line-height: 1.38 !important;
+}
+.exec-ftr { padding-top: 2.6mm !important; }
+
+/* ==========================================================================
    PRINT TRIPLE: Cotizador PDF  O  Pre-Cierre Día 10  O  Contrato Base (2 pág.)
    ========================================================================== */
 @page { size: letter portrait; margin: 0; }
