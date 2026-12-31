@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=311";
+} from "./store.js?v=312";
 
 import {
   executeRobots,
@@ -34,18 +34,18 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=311";
+} from "./modules-enterprise.js?v=312";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=311";
-import { initCopilot } from "./module-copilot.js?v=311";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=311";
+import { renderProspeccionView } from "./module-prospeccion.js?v=312";
+import { initCopilot } from "./module-copilot.js?v=312";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=312";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=311";
+} from "./firebase-config.js?v=312";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -57,7 +57,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=311";
+} from "./cloud-firebase.js?v=312";
 
 let state = store.load();
 let activeView = "hoy";
@@ -76,7 +76,7 @@ let toastTimer = null;
 const nowDate = new Date();
 const taskUiState = { mode: "lista", search: "", owner: "Todos", status: "Todos" };
 const prospUiState = { tab: "pre", search: "", municipio: "Todos", status: "Todos", limit: 100 };
-const calState = { year: nowDate.getFullYear(), month: nowDate.getMonth(), selectedDate: nowDate.toISOString().slice(0, 10) };
+const calState = { year: nowDate.getFullYear(), month: nowDate.getMonth(), selectedDate: `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}` };
 const timer = { activeTaskId: null, startedAt: 0, sessionElapsed: 0, intervalId: null };
 
 const $ = (id) => document.getElementById(id);
@@ -86,9 +86,19 @@ const cleanPhone = (p) => {
   const digits = String(p || "").replace(/\D/g, "");
   return !digits ? "" : digits.startsWith("52") ? digits : `52${digits}`;
 };
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const offsetIso = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
+const fmtLocalIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayIso = () => fmtLocalIso(new Date());
+const offsetIso = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return fmtLocalIso(d); };
 const daysBetween = (a, b) => !a ? 999 : Math.round((new Date(a + "T00:00:00") - new Date(b + "T00:00:00")) / 86400000);
+const isActiveClient = (c) => (c?.status || "activo") !== "inactivo";
+
+function normalizeCrmRegimen(raw) {
+  const s = String(raw || "").toLowerCase();
+  if (s.includes("moral")) return "Persona Moral (S.A. / S. de R.L. / S.A.S.)";
+  if (s.includes("empresarial") || s.includes("pfae") || s.includes("física") || s.includes("fisica")) return "Persona Física con Actividad Empresarial";
+  if (s.includes("resico")) return "RESICO";
+  return "Alta nueva / Por definir";
+}
 
 function toast(msg) {
   const el = $("globalToast");
@@ -645,22 +655,23 @@ $("biRefreshBtn")?.addEventListener("click", () => { renderAnalyticsView(getEnte
    ========================================================================== */
 function computeUrgencies() {
   const today = todayIso();
-  const blocked = state.clients.filter((c) => {
+  const activeClients = state.clients.filter(isActiveClient);
+  const blocked = activeClients.filter((c) => {
     const mx = c.matrix || {};
     const missingDocs = (c.clientTasks || []).some((t) => !t.done);
     return Object.values(mx).includes("cliente") || missingDocs;
   });
   const forLM = [
-    ...state.clients.filter((c) => Object.values(c.matrix || {}).includes("revision")).map((c) => ({ kind: "client", item: c })),
+    ...activeClients.filter((c) => Object.values(c.matrix || {}).includes("revision")).map((c) => ({ kind: "client", item: c })),
     ...state.prospects.filter((p) => !p.voboLuis && ["Diagnóstico", "Calificado"].includes(p.etapa)).map((p) => ({ kind: "prospect", item: p }))
   ];
-  const fiscal = state.clients.filter((c) => {
+  const fiscal = activeClients.filter((c) => {
     const ef = daysBetween(c.efirmaExp, today);
     const cs = daysBetween(c.csdExp, today);
     return ef <= 60 || cs <= 60 || c.opinion32d !== "Positiva" || c.buzonStatus !== "Al día";
   });
   const salesDue = state.prospects.filter((p) => p.etapa !== "Cerrado" && p.etapa !== "Perdido" && p.nextFollowUp && p.nextFollowUp <= today);
-  const unpaid = state.clients.filter((c) => (c.matrix || {}).cobro !== "listo");
+  const unpaid = activeClients.filter((c) => (c.matrix || {}).cobro !== "listo");
   return { blocked, forLM, fiscal, salesDue, unpaid };
 }
 
@@ -686,7 +697,7 @@ function refreshBadgesAndGoal() {
   const fcb = $("feedCountBadge");
   if (fcb) fcb.textContent = String((state.activityFeed || []).length);
 
-  const rev = state.clients.reduce((s, c) => s + (Number(c.iguala) || 0), 0);
+  const rev = state.clients.filter(isActiveClient).reduce((s, c) => s + (Number(c.iguala) || 0), 0);
   const emmPct = Number(state.settings.emmanuelShare ?? 30) / 100;
   const emm = Math.round(rev * emmPct);
   const goal = Number(state.settings.emmanuelGoal || 6000);
@@ -704,11 +715,23 @@ function renderHoy() {
   $("hoyDateLabel").textContent = new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   const u = computeUrgencies();
-  const total = state.clients.length;
-  const d10 = state.clients.filter((c) => (c.matrix || {}).precierre === "listo").length;
-  const rev = state.clients.reduce((s, c) => s + (Number(c.iguala) || 0), 0);
+  const activeClients = state.clients.filter(isActiveClient);
+  const total = activeClients.length;
+  const d10 = activeClients.filter((c) => (c.matrix || {}).precierre === "listo").length;
+  const rev = activeClients.reduce((s, c) => s + (Number(c.iguala) || 0), 0);
   const papaPct = Number(state.settings.papaShare ?? 70) / 100;
   const emmPct = Number(state.settings.emmanuelShare ?? 30) / 100;
+
+  const hasData = state.clients.length > 0 || state.prospects.length > 0 || (state.preProspects || []).length > 0;
+  const lastBk = state.settings?.lastBackupAt || "";
+  const needsBackup = hasData && (!lastBk || daysBetween(today, lastBk) >= 7);
+  const bkBanner = $("hoyBackupBanner");
+  if (bkBanner) {
+    bkBanner.innerHTML = needsBackup
+      ? `<div class="inbox-notice" style="margin-bottom:12px;"><span class="sync-dot sync-amber"></span><div style="flex:1;"><strong>Respaldo semanal pendiente${lastBk ? ` (último: ${esc(lastBk)})` : ""}</strong><span>El plan Spark gratuito de Firebase no hace copias automáticas. Guarda un JSON en tu PC en 1 clic.</span></div><button type="button" class="btn btn-ink btn-sm" id="hoyQuickBackupBtn">Descargar respaldo JSON</button></div>`
+      : "";
+    $("hoyQuickBackupBtn")?.addEventListener("click", () => $("exportBackupBtn")?.click());
+  }
 
   $("hKpiUrg").textContent = String(u.blocked.length + u.forLM.length + u.fiscal.length + u.salesDue.length);
   $("hKpiBlocked").textContent = String(u.blocked.length);
@@ -775,11 +798,14 @@ function renderHoy() {
         <div><strong>${esc(p.empresa)}</strong><small>CRM · ${esc(p.followUpLabel || "Seguimiento")} (${p.nextFollowUp < today ? "vencido" : "hoy"})</small></div>
         <div class="triage-actions"><button type="button" class="btn btn-ink btn-sm" data-open-prospect="${esc(p.id)}">Abrir</button></div>
       </div>`),
-    ...u.unpaid.map((c) => `
+    ...u.unpaid.map((c) => {
+      const overduePay = new Date().getDate() > 10;
+      return `
       <div class="triage-item">
-        <div><strong>${esc(c.empresa)}</strong><small>Iguala pendiente: ${mxn(c.iguala)} + IVA</small></div>
+        <div><strong>${esc(c.empresa)}</strong><small>${overduePay ? "⚠ Iguala vencida (pasó día 10): " : "Iguala pendiente: "}${mxn(c.iguala)} + IVA</small></div>
         <div class="triage-actions"><button type="button" class="btn btn-wa btn-sm" data-remind-pay="${esc(c.id)}">Recordar WA</button></div>
-      </div>`)
+      </div>`;
+    })
   ];
   $("tcSalesList").innerHTML = rows.length ? rows.join("") : `<div class="triage-empty">Todo el seguimiento y cobranza al corriente.</div>`;
 
@@ -834,6 +860,7 @@ function renderMatrix() {
   const qf = $("mxQuickFilter")?.value || "Todos";
 
   const list = state.clients.filter((c) => {
+    if (!isActiveClient(c)) return false;
     const mx = c.matrix || {};
     const mQ = !q || (c.empresa || "").toLowerCase().includes(q) || (c.rfc || "").toLowerCase().includes(q) || (c.giro || "").toLowerCase().includes(q);
     const mO = owner === "Todos" || c.assignee === owner;
@@ -898,16 +925,33 @@ $("mxOwnerFilter")?.addEventListener("change", renderMatrix);
 $("mxQuickFilter")?.addEventListener("change", renderMatrix);
 $("mxNewClientBtn")?.addEventListener("click", openClientModal);
 $("mxNewMonthBtn")?.addEventListener("click", () => {
-  if (!confirm("¿Reiniciar la Matriz Mensual y las Solicitudes de Documentos de todos los clientes para un nuevo mes?")) return;
-  state.currentMonth = new Date().toLocaleDateString("es-MX", { month: "long", year: "numeric" });
+  if (!confirm("¿Archivar el cierre actual en el historial de cada cliente y reiniciar la Matriz Mensual para el nuevo mes?")) return;
+  const prevMonth = state.currentMonth;
   state.clients.forEach((c) => {
+    if (!isActiveClient(c)) return;
+    const pc = c.precierre || {};
+    const pcTotal = (Number(pc.isr) || 0) + (Number(pc.iva) || 0) + (Number(pc.retenciones) || 0) + (Number(pc.isnImss) || 0);
+    c.monthlyHistory = Array.isArray(c.monthlyHistory) ? c.monthlyHistory : [];
+    c.monthlyHistory.unshift({
+      periodo: prevMonth,
+      closedAt: todayIso(),
+      progressPct: clientProgressPct(c),
+      cobrado: (c.matrix || {}).cobro === "listo",
+      precierreTotal: pcTotal,
+      iguala: Number(c.iguala) || 0
+    });
+    if (c.monthlyHistory.length > 24) c.monthlyHistory = c.monthlyHistory.slice(0, 24);
     c.matrix = freshMatrix();
     c.clientTasks = freshClientTasks();
-    if (c.precierre) c.precierre.periodo = state.currentMonth;
   });
+  state.currentMonth = new Date().toLocaleDateString("es-MX", { month: "long", year: "numeric" });
+  state.clients.forEach((c) => {
+    if (isActiveClient(c) && c.precierre) c.precierre.periodo = state.currentMonth;
+  });
+  pushFeed("system", "📅 Nuevo ciclo mensual iniciado", `Se archivó ${prevMonth} en el historial de clientes activos.`, "");
   persist();
   renderMatrix();
-  toast(`Nuevo ciclo mensual iniciado (${state.currentMonth}).`);
+  toast(`Historial de ${prevMonth} guardado. Nuevo ciclo: ${state.currentMonth}.`);
 });
 
 $("mxExportCsvBtn")?.addEventListener("click", () => {
@@ -951,7 +995,7 @@ function renderClients360() {
     const dosTot = (c.dossier || []).length || 1;
     const opCls = c.opinion32d === "Positiva" ? "exp-ok" : "exp-warn";
     return `
-      <article class="client-card">
+      <article class="client-card" ${isActiveClient(c) ? "" : `style="opacity:0.68;"`}>
         <div class="cc-top">
           <div>
             <h3>${esc(c.empresa)}</h3>
@@ -961,6 +1005,7 @@ function renderClients360() {
           <div class="cc-price">${mxn(c.iguala || 0)}<small>+ IVA / mes</small></div>
         </div>
         <div class="cc-badges">
+          ${isActiveClient(c) ? "" : `<span class="exp-pill exp-warn">Inactivo / Pausado</span>`}
           <span class="exp-pill ${opCls}">32-D: ${esc(c.opinion32d || "Por revisar")}</span>
           ${expBadge("e.firma", c.efirmaExp)}
           ${expBadge("CSD", c.csdExp)}
@@ -1053,6 +1098,12 @@ function renderC360Body(c) {
           <label>Vence e.firma<input id="f360Ef" type="date" value="${esc(c.efirmaExp || "")}" /></label>
           <label>Vence CSD<input id="f360Csd" type="date" value="${esc(c.csdExp || "")}" /></label>
         </div>
+        <label>Estatus del cliente
+          <select id="f360Status">
+            <option value="activo" ${isActiveClient(c) ? "selected" : ""}>Activo (suma a Matriz y facturación)</option>
+            <option value="inactivo" ${!isActiveClient(c) ? "selected" : ""}>Inactivo / Pausado (conserva expediente e historial)</option>
+          </select>
+        </label>
         <div style="display:flex;justify-content:space-between;margin-top:6px;">
           <button type="button" class="btn btn-ghost-danger btn-sm" id="f360DelBtn">Eliminar cliente</button>
           <button type="button" class="btn btn-ink" id="f360SaveBtn">Guardar Perfil Fiscal</button>
@@ -1072,6 +1123,7 @@ function renderC360Body(c) {
       c.buzonStatus = $("f360Buz").value;
       c.efirmaExp = $("f360Ef").value;
       c.csdExp = $("f360Csd").value;
+      c.status = $("f360Status").value || "activo";
       persist();
       $("c360RfcBadge").textContent = `${c.rfc || "RFC pendiente"} · ${satDeadlineHint(c.rfc)}`;
       $("c360Title").textContent = c.empresa;
@@ -1258,6 +1310,13 @@ function renderC360Body(c) {
           ${pays.length ? pays.map((pay) => `<li><strong>${mxn(pay.monto, 2)} MXN</strong> — ${esc(pay.periodo)}<small>${esc(pay.fecha)} · ${esc(pay.nota || "Pago recibido")}</small></li>`).join("") : `<li style="border-left-color:var(--rule-strong);color:var(--muted);">Sin pagos registrados aún.</li>`}
         </ul>
       </div>
+      ${(c.monthlyHistory || []).length ? `
+      <div class="drawer-sec">
+        <span class="q-sec-lbl">Historial de cierres mensuales (${c.monthlyHistory.length})</span>
+        <ul class="notes-timeline">
+          ${c.monthlyHistory.map((h) => `<li><strong>${esc(h.periodo)}</strong> — Avance ${h.progressPct}% · ${h.cobrado ? "Cobrado ✓" : "Sin cobrar"}<small>Cerrado: ${esc(h.closedAt)} · Pre-Cierre: ${mxn(h.precierreTotal || 0, 2)}</small></li>`).join("")}
+        </ul>
+      </div>` : ""}
     `;
     $("regPayBtn").onclick = () => {
       c.payments = c.payments || [];
@@ -1401,7 +1460,7 @@ function renderCRM() {
     const st = STAGES.find((x) => x.id === p.etapa);
     return s + (Number(p.igualaEst) || 0) * (st?.prob ?? 0.2);
   }, 0);
-  const closed = state.clients.reduce((s, c) => s + (Number(c.iguala) || 0), 0);
+  const closed = state.clients.filter(isActiveClient).reduce((s, c) => s + (Number(c.iguala) || 0), 0);
   const papaPct = Number(state.settings.papaShare ?? 70) / 100;
   const emmPct = Number(state.settings.emmanuelShare ?? 30) / 100;
   const tLog = getTodayLog();
@@ -1555,7 +1614,7 @@ function openDrawer(pid) {
   $("drGiro").value = p.giro || "";
   $("drIgHandle").value = p.igHandle || "";
   $("drFbHandle").value = p.fbHandle || "";
-  $("drRegimen").value = p.regimen || "Persona Moral (S.A. / S. de R.L. / S.A.S.)";
+  $("drRegimen").value = normalizeCrmRegimen(p.regimen);
   $("drIguala").value = p.igualaEst || 0;
   $("drEmpleados").value = p.empleados || "";
   $("drNextDate").value = p.nextFollowUp || "";
@@ -1566,6 +1625,10 @@ function openDrawer(pid) {
   $("drContractRef").value = p.contractRef || "";
   $("drFirstPayCheck").checked = Boolean(p.firstPaymentConfirmed);
   syncDrawerContractUI(p);
+  const linkedCli = state.clients.find((c) => c.id === p.convertedClientId) || (p.etapa === "Cerrado" ? state.clients.find((c) => (c.empresa || "").toLowerCase() === (p.empresa || "").toLowerCase()) : null);
+  if ($("drConvertBtn")) {
+    $("drConvertBtn").textContent = linkedCli ? "Ver en Clientes 360° →" : "Pasar a Cliente →";
+  }
   $("drNewNote").value = "";
 
   $("drStagePills").innerHTML = STAGES.map((st) => `<button type="button" class="st-chip ${p.etapa === st.id ? "active" : ""}" data-dr-stage="${st.id}">${st.label}</button>`).join("");
@@ -1908,6 +1971,7 @@ function openConvertValidationModal(p) {
     };
 
     state.clients.unshift(newCli);
+    p.convertedClientId = newCli.id;
     p.etapa = "Cerrado";
     pushFeed("crm", "🏆 Cliente dado de alta (contrato firmado ✓)", `${p.empresa}${p.contractRef ? ` · ${p.contractRef}` : ""}`, `client:${newCli.id}`);
     executeRobots(getEnterpriseCtx(), "crm:Cerrado", p);
@@ -1949,6 +2013,14 @@ $("drContractSigned")?.addEventListener("change", () => {
 $("drConvertBtn")?.addEventListener("click", () => {
   const p = state.prospects.find((x) => x.id === activeProspectId);
   if (!p) return;
+  const linkedCli = state.clients.find((c) => c.id === p.convertedClientId) || (p.etapa === "Cerrado" ? state.clients.find((c) => (c.empresa || "").toLowerCase() === (p.empresa || "").toLowerCase()) : null);
+  if (linkedCli) {
+    closeDrawer();
+    switchView("clientes");
+    openClient360(linkedCli.id, "expediente");
+    toast(`${linkedCli.empresa} ya está dada de alta en Clientes 360°.`);
+    return;
+  }
   p.empresa = $("drEmpresa").value.trim() || p.empresa;
   p.contacto = $("drContacto").value.trim();
   p.telefono = $("drTelefono").value.trim();
@@ -2511,7 +2583,7 @@ async function handleIncomingCloudLead(lead) {
     temp: "caliente", touchStep: 1, lostReason: "",
     origen: orig,
     canal: ["Instagram", "Facebook"].includes(orig) ? orig : "WhatsApp",
-    regimen: String(lead.regimen || "Persona Moral (S.A. / S. de R.L. / S.A.S.)"),
+    regimen: normalizeCrmRegimen(lead.regimen),
     empleados: String(lead.empleados || ""),
     etapa: "Nuevo",
     igualaEst: 5000,
@@ -2604,11 +2676,14 @@ $("saveSettingsBtn")?.addEventListener("click", () => {
   $("setFeedback").textContent = "✓ Guardado.";
 });
 $("exportBackupBtn")?.addEventListener("click", () => {
+  state.settings.lastBackupAt = todayIso();
+  persist();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
   a.download = `SOLFICAD_OS_v3_Respaldo_${todayIso()}.json`;
   a.click();
-  toast("Respaldo descargado.");
+  if (activeView === "hoy") renderHoy();
+  toast("Respaldo JSON descargado.");
 });
 $("importBackupInput")?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
@@ -2670,9 +2745,14 @@ $("clearExamplesBtn")?.addEventListener("click", async () => {
   toast(purgedCount > 0 ? `Base limpia y ${purgedCount} lead(s) de prueba borrados de la nube.` : "Base limpia y sincronizada en la nube.");
 });
 $("restoreSeedBtn")?.addEventListener("click", () => {
-  if (!confirm("¿Restaurar los datos de ejemplo de SOLFICAD OS?")) return;
+  const check = prompt("⚠ PELIGRO: Esto REEMPLAZARÁ todos tus clientes, prospectos, cotizaciones y Lote 01 con datos de ejemplo.\n\nSi estás seguro (te recomendamos descargar JSON antes), escribe exactamente: RESTAURAR");
+  if (String(check || "").trim().toUpperCase() !== "RESTAURAR") {
+    toast("Operación cancelada. Tus datos están intactos.");
+    return;
+  }
   state = store.resetToSeed();
   if (store.diskConnected) store.saveToDiskNow(state);
+  if (isCloudSignedIn()) saveWorkspaceToCloud(state);
   switchView(activeView);
   toast("Ejemplos restaurados.");
 });
