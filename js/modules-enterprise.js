@@ -3,7 +3,7 @@
    (Robots de Automatización · Tareas + Cronómetro · Calendario Fiscal · BI)
    ========================================================================== */
 
-import { TASK_STATUSES, ROBOT_TRIGGERS, ROBOT_ACTIONS, STAGES } from "./store.js?v=35";
+import { TASK_STATUSES, ROBOT_TRIGGERS, ROBOT_ACTIONS, STAGES } from "./store.js?v=36";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n, d = 0) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: d, maximumFractionDigits: d });
