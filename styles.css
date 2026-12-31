@@ -1105,6 +1105,114 @@ label + label { margin-top: 7px; }
   accent-color: var(--agave);
 }
 
+/* ==========================================================================
+   V3.13: MODO LLAMADA 15 MIN + OBJECIONES
+   ========================================================================== */
+.coach-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--sand);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 4px;
+}
+.coach-tab {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.coach-tab.active {
+  background: var(--ink);
+  color: var(--alabaster);
+}
+.coach-pane {
+  display: grid;
+  gap: 10px;
+}
+.coach-opener {
+  background: #F5F1E7;
+  border-left: 3px solid var(--brass);
+  border-radius: 6px;
+  padding: 9px 11px;
+}
+.coach-opener p {
+  margin: 4px 0 0;
+  font-size: 0.79rem;
+  line-height: 1.44;
+  color: var(--ink);
+  font-style: italic;
+}
+.coach-pains {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+  margin-top: 5px;
+}
+.coach-pains .vobo-check {
+  font-size: 0.74rem;
+}
+.coach-rec-box {
+  background: #EDF5F0;
+  border: 1px solid rgba(46, 90, 68, 0.28);
+  border-left: 4px solid var(--agave);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 3px;
+}
+.coach-rec-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.coach-rec-top strong {
+  color: var(--ink);
+  font-size: 0.86rem;
+}
+.coach-rec-top .mono-num {
+  color: var(--agave);
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+.coach-rec-box small {
+  font-size: 0.73rem;
+  color: var(--ink-soft);
+}
+.coach-obj-list {
+  display: grid;
+  gap: 7px;
+}
+.coach-obj-item {
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--alabaster);
+  padding: 8px 11px;
+}
+.coach-obj-item summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.coach-obj-item p {
+  margin: 7px 0 8px;
+  font-size: 0.78rem;
+  line-height: 1.44;
+  color: var(--body);
+}
+@media (max-width: 960px) {
+  .coach-pains { grid-template-columns: 1fr; }
+}
+
 .contract-print-sheet {
   display: none;
   background: #FFFDF9;
