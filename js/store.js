@@ -933,11 +933,12 @@ function hydrateV3(parsed) {
   return {
     ...seed,
     ...parsed,
-    version: 3.2,
+    version: 3.3,
     settings: mergedSettings,
     prospectingLog: parsed.prospectingLog && typeof parsed.prospectingLog === "object" ? parsed.prospectingLog : {},
     dailySafetyLog: parsed.dailySafetyLog && typeof parsed.dailySafetyLog === "object" ? parsed.dailySafetyLog : {},
     doNotContact: Array.isArray(parsed.doNotContact) ? parsed.doNotContact : [],
+    processedLeadIds: Array.isArray(parsed.processedLeadIds) ? parsed.processedLeadIds : [],
     preProspects: Array.isArray(parsed.preProspects) ? parsed.preProspects : seed.preProspects,
     clients: Array.isArray(parsed.clients) ? parsed.clients : seed.clients,
     prospects: migratedProspects,
@@ -946,6 +947,37 @@ function hydrateV3(parsed) {
     events: Array.isArray(parsed.events) ? parsed.events : seed.events,
     robots: migratedRobots,
     activityFeed: Array.isArray(parsed.activityFeed) ? parsed.activityFeed : seed.activityFeed
+  };
+}
+
+export function getCleanEmptyState() {
+  const seed = getSeedData();
+  return {
+    version: 3.3,
+    nextSeq: 1,
+    currentMonth: seed.currentMonth,
+    settings: seed.settings,
+    dailySafetyLog: {},
+    prospectingLog: {},
+    doNotContact: [],
+    processedLeadIds: [],
+    clients: [],
+    prospects: [],
+    preProspects: [],
+    quotes: [],
+    tasks: [],
+    events: [],
+    robots: (seed.robots || []).map((r) => ({ ...r, runs: 0, lastRunAt: "" })),
+    activityFeed: [
+      {
+        id: "fd-clean",
+        type: "system",
+        title: "🚀 SOLFICAD OS listo para nueva cartera",
+        body: "Base limpia en cero. Tus 6 Robots, acuerdo 70/30 y Guardia Anti-Spam están activos.",
+        at: nowTimeStr(),
+        ref: ""
+      }
+    ]
   };
 }
 
@@ -986,9 +1018,9 @@ class LocalStoreAdapter {
         return seed;
       }
     } catch {}
-    const seed = getSeedData();
-    this.save(seed);
-    return seed;
+    const empty = getCleanEmptyState();
+    this.save(empty);
+    return empty;
   }
 
   save(state) {
