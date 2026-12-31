@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=36";
+} from "./store.js?v=37";
 
 import {
   executeRobots,
@@ -34,17 +34,17 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=36";
+} from "./modules-enterprise.js?v=37";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=36";
-import { initCopilot } from "./module-copilot.js?v=36";
+import { renderProspeccionView } from "./module-prospeccion.js?v=37";
+import { initCopilot } from "./module-copilot.js?v=37";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=36";
+} from "./firebase-config.js?v=37";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -56,7 +56,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=36";
+} from "./cloud-firebase.js?v=37";
 
 let state = store.load();
 let activeView = "hoy";
@@ -74,7 +74,7 @@ let toastTimer = null;
 
 const nowDate = new Date();
 const taskUiState = { mode: "lista", search: "", owner: "Todos", status: "Todos" };
-const prospUiState = { tab: "pre", search: "", municipio: "Todos", status: "Todos" };
+const prospUiState = { tab: "pre", search: "", municipio: "Todos", status: "Todos", limit: 100 };
 const calState = { year: nowDate.getFullYear(), month: nowDate.getMonth(), selectedDate: nowDate.toISOString().slice(0, 10) };
 const timer = { activeTaskId: null, startedAt: 0, sessionElapsed: 0, intervalId: null };
 
@@ -2196,6 +2196,15 @@ async function bootFirebaseIfConfigured() {
       },
       onWorkspaceUpdate: (remoteState, updatedBy) => {
         if (!remoteState || !Array.isArray(remoteState.clients)) return;
+        const localPre = Array.isArray(state.preProspects) ? state.preProspects : [];
+        const remotePre = Array.isArray(remoteState.preProspects) ? remoteState.preProspects : [];
+        if (remoteState._cloudPreTrimmed === true && localPre.length > remotePre.length) {
+          const remoteMap = new Map(remotePre.map((x) => [x.id, x]));
+          const merged = localPre.map((x) => (remoteMap.has(x.id) ? { ...x, ...remoteMap.get(x.id) } : x));
+          const localIds = new Set(localPre.map((x) => x.id));
+          remotePre.forEach((x) => { if (!localIds.has(x.id)) merged.push(x); });
+          remoteState.preProspects = merged;
+        }
         state = remoteState;
         store.save(state);
         $("qFolio").value = store.formatFolio(state.nextSeq || 1);
@@ -2207,6 +2216,10 @@ async function bootFirebaseIfConfigured() {
       },
       onIncomingLead: handleIncomingCloudLead,
       onError: (msg) => {
+        toast(msg);
+        if ($("fbFeedback")) $("fbFeedback").textContent = `⚠ ${msg}`;
+      },
+      onSaveError: (msg) => {
         toast(msg);
         if ($("fbFeedback")) $("fbFeedback").textContent = `⚠ ${msg}`;
       }
