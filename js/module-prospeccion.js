@@ -4,11 +4,13 @@
     Guardia Anti-Spam Meta / WhatsApp · Lista No Contactar)
    ========================================================================== */
 
-import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=35";
+import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=36";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const normDigits = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+const hasValidPhone = (p) => normDigits(p).length >= 7;
+const hasValidEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || "").trim());
 const normName = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9áéíóúñ]/g, "");
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -168,6 +170,14 @@ function isOptedOut(state, item) {
   );
 }
 
+function isUncontactablePre(state, x) {
+  return x.status !== "en_crm" && (
+    x.status === "no_contactar" ||
+    isOptedOut(state, x) ||
+    (!hasValidPhone(x.telefono) && !hasValidEmail(x.correo))
+  );
+}
+
 function sampleDenueCsv() {
   return [
     "nom_estab,nombre_act,per_ocu,municipio,nomb_asent,telefono,correoelec,www",
@@ -176,12 +186,14 @@ function sampleDenueCsv() {
   ].join("\n");
 }
 
-function importPreProspectsBatch(ctx, parsedRows) {
+function importPreProspectsBatch(ctx, parsedRows, opts = {}) {
   const { state, store, persist, pushFeed, toast } = ctx;
+  const onlyWithContact = Boolean(opts.onlyWithContact);
   state.preProspects = state.preProspects || [];
   let added = 0;
   let skippedDup = 0;
   let skippedOptOut = 0;
+  let skippedNoContact = 0;
 
   const existingPhones = new Set([
     ...state.preProspects.map((x) => normDigits(x.telefono)),
@@ -194,6 +206,10 @@ function importPreProspectsBatch(ctx, parsedRows) {
 
   parsedRows.forEach((row) => {
     if (isOptedOut(state, row)) { skippedOptOut++; return; }
+    if (onlyWithContact && !hasValidPhone(row.telefono) && !hasValidEmail(row.correo)) {
+      skippedNoContact++;
+      return;
+    }
     const pKey = normDigits(row.telefono);
     const nKey = normName(row.empresa);
     if ((pKey && existingPhones.has(pKey)) || (nKey && existingNames.has(nKey))) {
@@ -211,11 +227,12 @@ function importPreProspectsBatch(ctx, parsedRows) {
   });
 
   if (added > 0) {
-    pushFeed("crm", "📥 Base pública importada", `${added} empresa(s) agregadas a Pre-Prospección (${skippedDup} duplicadas, ${skippedOptOut} en No Contactar).`, "");
+    const ncNote = skippedNoContact ? `, ${skippedNoContact} sin contacto` : "";
+    pushFeed("crm", "📥 Base pública importada", `${added} empresa(s) agregadas a Pre-Prospección (${skippedDup} duplicadas, ${skippedOptOut} en No Contactar${ncNote}).`, "");
     persist();
   }
-  toast(`Importadas: ${added} · Duplicadas omitidas: ${skippedDup}${skippedOptOut ? ` · Bloqueadas: ${skippedOptOut}` : ""}`);
-  return { added, skippedDup, skippedOptOut };
+  toast(`Importadas: ${added} · Duplicadas omitidas: ${skippedDup}${skippedNoContact ? ` · Sin contacto: ${skippedNoContact}` : ""}${skippedOptOut ? ` · Bloqueadas: ${skippedOptOut}` : ""}`);
+  return { added, skippedDup, skippedOptOut, skippedNoContact };
 }
 
 export function renderProspeccionView(ctx, uiState) {
@@ -306,6 +323,7 @@ export function renderProspeccionView(ctx, uiState) {
         <div class="set-card">
           <h3>Importar Archivo CSV (DENUE / Excel)</h3>
           <p>Detecta automáticamente columnas oficiales de INEGI (<code>nom_estab</code>, <code>nombre_act</code>, <code>per_ocu</code>, <code>telefono</code>, <code>correoelec</code>) y corrige acentos <code>ISO-8859-1</code>. Omite duplicados y números en No Contactar.</p>
+          <label class="vobo-check" style="font-size:0.76rem;"><input type="checkbox" id="prospOnlyWithContact" checked /><span>Omitir automáticamente empresas sin teléfono ni correo válido</span></label>
           <div class="btn-pair">
             <label class="btn btn-terra file-btn">Subir CSV / DENUE<input type="file" id="prospCsvInput" accept=".csv,.tsv,.txt" hidden /></label>
             <button type="button" class="btn btn-outline" id="prospDownloadSampleBtn">Descargar CSV Ejemplo</button>
@@ -337,8 +355,9 @@ export function renderProspeccionView(ctx, uiState) {
         const text = await readCsvFileSmart(file);
         const rows = parsePublicCsv(text, file.name.toLowerCase().includes("siem") ? "SIEM Jalisco" : "DENUE INEGI");
         if (!rows.length) { toast("No se detectaron empresas en el archivo."); return; }
-        const res = importPreProspectsBatch(ctx, rows);
-        document.getElementById("prospImportFeedback").textContent = `✓ ${res.added} agregadas · ${res.skippedDup} duplicadas omitidas.`;
+        const onlyWithContact = Boolean(document.getElementById("prospOnlyWithContact")?.checked);
+        const res = importPreProspectsBatch(ctx, rows, { onlyWithContact });
+        document.getElementById("prospImportFeedback").textContent = `✓ ${res.added} agregadas · ${res.skippedDup} duplicadas omitidas${res.skippedNoContact ? ` · ${res.skippedNoContact} sin contacto` : ""}.`;
         uiState.tab = "pre";
         renderProspeccionView(ctx, uiState);
       } catch {
@@ -351,7 +370,8 @@ export function renderProspeccionView(ctx, uiState) {
       if (!raw) { toast("Pega al menos una línea."); return; }
       const rows = parsePublicCsv(raw, raw.toLowerCase().includes("nom_estab") ? "DENUE INEGI" : "Base Pública");
       if (!rows.length) { toast("No se detectaron filas válidas."); return; }
-      importPreProspectsBatch(ctx, rows);
+      const onlyWithContact = Boolean(document.getElementById("prospOnlyWithContact")?.checked);
+      importPreProspectsBatch(ctx, rows, { onlyWithContact });
       uiState.tab = "pre";
       renderProspeccionView(ctx, uiState);
     };
@@ -409,6 +429,7 @@ export function renderProspeccionView(ctx, uiState) {
   }
 
   // Tab principal: PRE-PROSPECCIÓN
+  const uncontactableCount = preList.filter((x) => isUncontactablePre(state, x)).length;
   const municipios = ["Todos", ...Array.from(new Set(preList.map((x) => x.municipio).filter(Boolean)))];
   const q = (uiState.search || "").trim().toLowerCase();
   const filtered = preList.filter((x) => {
@@ -428,6 +449,7 @@ export function renderProspeccionView(ctx, uiState) {
         <option value="Todos">Todos los estados</option>
         ${PRE_PROSPECT_STATUSES.map((s) => `<option value="${s.id}" ${uiState.status === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
       </select>
+      ${uncontactableCount > 0 ? `<button type="button" class="btn btn-ghost-danger btn-sm" id="prePurgeNoContactBtn" title="Elimina empresas sin teléfono ni correo válido y bloqueadas en No Contactar">🧹 Borrar sin contacto (${uncontactableCount})</button>` : ""}
       <button type="button" class="btn btn-outline btn-sm" id="preGoImportBtn">+ Importar CSV</button>
     </div>
 
@@ -488,6 +510,19 @@ export function renderProspeccionView(ctx, uiState) {
   document.getElementById("preMuniFilter").onchange = (e) => { uiState.municipio = e.target.value; renderProspeccionView(ctx, uiState); };
   document.getElementById("preStatusFilter").onchange = (e) => { uiState.status = e.target.value; renderProspeccionView(ctx, uiState); };
   document.getElementById("preGoImportBtn").onclick = () => { uiState.tab = "fuentes"; renderProspeccionView(ctx, uiState); };
+  const purgeBtn = document.getElementById("prePurgeNoContactBtn");
+  if (purgeBtn) {
+    purgeBtn.onclick = () => {
+      const count = (state.preProspects || []).filter((x) => isUncontactablePre(state, x)).length;
+      if (!count) return;
+      if (!confirm(`¿Eliminar ${count} empresa(s) de Pre-Prospección que no tienen teléfono ni correo válido o están bloqueadas?\n\nTus prospectos ya pasados al CRM y tu Lista No Contactar permanente se conservan intactos.`)) return;
+      state.preProspects = (state.preProspects || []).filter((x) => !isUncontactablePre(state, x));
+      pushFeed("system", "🧹 Pre-Prospección depurada", `Se eliminaron ${count} empresa(s) sin datos de contacto o bloqueadas.`, "");
+      persist();
+      renderProspeccionView(ctx, uiState);
+      toast(`${count} empresa(s) sin contacto eliminadas.`);
+    };
+  }
 
   mount.querySelectorAll("[data-pre-call]").forEach((btn) => {
     btn.onclick = () => {
