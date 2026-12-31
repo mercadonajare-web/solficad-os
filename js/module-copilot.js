@@ -298,6 +298,22 @@ function resolveReply(rawQuery, state) {
     };
   }
 
+  // 2B. Carta de Servicios / Contrato Base PDF
+  if (/contrato|carta de servicio|firma|obligatori|clausula/.test(q)) {
+    return {
+      html: [
+        "<strong>Carta de Servicios / Contrato Base (2 páginas PDF):</strong>",
+        "• Ábrela desde la ficha del prospecto en <b>CRM Ventas</b> (botón <i>📄 Generar / Imprimir Contrato PDF</i>) o desde <b>Clientes 360° → Expediente Base</b>.",
+        "• El botón <b>Pasar a Cliente →</b> bloquea el alta hasta confirmar que el contrato ya fue firmado por el cliente.",
+        "• Al convertir, el contrato y su fecha de firma pasan automáticamente al Expediente Base."
+      ].join("<br/>"),
+      actions: [
+        { label: "Abrir CRM Ventas", action: "crm", primary: true },
+        { label: "Ir a Clientes 360°", action: "clientes" }
+      ]
+    };
+  }
+
   // 3. Cotizador PDF / Tabulador GDL 2026
   if (/cotiz|propuesta|pdf|tabulador|resico|etapa 0?1|etapa 0?2|etapa 0?3|regularizacion|folio|sello/.test(q)) {
     return {
@@ -373,7 +389,7 @@ function resolveReply(rawQuery, state) {
     return {
       html: [
         "<strong>Clientes 360° (Expediente Digital):</strong>",
-        "Cada empresa tiene 5 pestañas: <b>Fiscal / SAT</b> (e.firma, CSD, 32-D), <b>Solicitudes del Mes</b>, <b>Pre-Cierre Día 10</b> (imprimible en 1 hoja), <b>Expediente Base</b> y <b>Cobranza</b>.",
+        "Cada empresa tiene 5 pestañas: <b>Fiscal / SAT</b> (e.firma, CSD, 32-D), <b>Solicitudes del Mes</b>, <b>Reporte Día 10</b> (PDF ejecutivo boutique + resumen WhatsApp), <b>Expediente Base</b> (con Contrato Base) y <b>Cobranza</b>.",
         "Puedes dar de alta un cliente directo o promoverlo desde el CRM con un clic."
       ].join("<br/>"),
       actions: [
