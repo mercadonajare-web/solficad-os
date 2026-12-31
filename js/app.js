@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=37";
+} from "./store.js?v=38";
 
 import {
   executeRobots,
@@ -34,17 +34,17 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=37";
+} from "./modules-enterprise.js?v=38";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=37";
-import { initCopilot } from "./module-copilot.js?v=37";
+import { renderProspeccionView } from "./module-prospeccion.js?v=38";
+import { initCopilot } from "./module-copilot.js?v=38";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=37";
+} from "./firebase-config.js?v=38";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -56,7 +56,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=37";
+} from "./cloud-firebase.js?v=38";
 
 let state = store.load();
 let activeView = "hoy";
@@ -249,7 +249,8 @@ function getProspCtx() {
     toast,
     pushFeed,
     openSafeWaModal,
-    promotePreToCrm
+    promotePreToCrm,
+    flushCloud: () => (isCloudSignedIn() ? saveWorkspaceToCloud(state) : Promise.resolve(false))
   };
 }
 
