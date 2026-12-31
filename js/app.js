@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js?v=312";
+} from "./store.js?v=313";
 
 import {
   executeRobots,
@@ -34,18 +34,19 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=312";
+} from "./modules-enterprise.js?v=313";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=312";
-import { initCopilot } from "./module-copilot.js?v=312";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=312";
+import { renderProspeccionView } from "./module-prospeccion.js?v=313";
+import { initCopilot } from "./module-copilot.js?v=313";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=313";
+import { openCallCoachModal } from "./module-call-coach.js?v=313";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=312";
+} from "./firebase-config.js?v=313";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -57,7 +58,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=312";
+} from "./cloud-firebase.js?v=313";
 
 let state = store.load();
 let activeView = "hoy";
@@ -1999,6 +2000,32 @@ $("drContractBtn")?.addEventListener("click", () => {
   p.firstPaymentConfirmed = $("drFirstPayCheck").checked;
   openContractModal(p, "prospect");
 });
+function getCallCoachCtx() {
+  return {
+    state,
+    store,
+    persist,
+    toast,
+    pushFeed,
+    openWa,
+    moveProspectStage,
+    loadProspectIntoQuote,
+    switchView,
+    closeModal,
+    refreshDrawer: (id) => {
+      if (activeView === "crm") renderCRM();
+      if (activeView === "hoy") renderHoy();
+      openDrawer(id);
+    }
+  };
+}
+
+$("drCallCoachBtn")?.addEventListener("click", () => {
+  const p = state.prospects.find((x) => x.id === activeProspectId);
+  if (!p) return;
+  openCallCoachModal(getCallCoachCtx(), p);
+});
+
 $("drContractSigned")?.addEventListener("change", () => {
   const p = state.prospects.find((x) => x.id === activeProspectId);
   if (!p) return;
@@ -2068,7 +2095,7 @@ function applyQuoteTpl(key, keepClient = false) {
   $("qNota").value = tpl.nota;
   renderQuotePreview();
 }
-function loadProspectIntoQuote(p) {
+function loadProspectIntoQuote(p, tplOverride = "") {
   linkedProspectId = p.id;
   $("qLinkedPill").textContent = `Vinculada a: ${p.empresa}`;
   $("qLinkedPill").classList.remove("is-hidden");
@@ -2076,9 +2103,10 @@ function loadProspectIntoQuote(p) {
   $("qFecha").value = new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
   $("qAtencion").value = p.contacto || "";
   $("qEmpresa").value = p.empresa || "";
-  $("qRegimen").value = p.regimen || "Persona Moral (S.A. / S. de R.L. / S.A.S.)";
+  $("qRegimen").value = normalizeCrmRegimen(p.regimen);
   $("qEmpleados").value = p.empleados || "";
-  applyQuoteTpl(p.igualaEst >= 7500 ? "etapa3" : p.igualaEst >= 3500 ? "etapa2" : "etapa1", true);
+  const tplKey = tplOverride || (p.igualaEst >= 7500 ? "etapa3" : p.igualaEst >= 3500 ? "etapa2" : "etapa1");
+  applyQuoteTpl(tplKey, true);
   if (p.igualaEst) $("qIguala").value = p.igualaEst;
   renderQuotePreview();
 }
@@ -3121,6 +3149,7 @@ function handleCopilotNavigate(actionKey) {
   if (key === "modal:task") { switchView("tareas"); openTaskModal(); return; }
   if (key === "modal:event") { switchView("calendario"); openEventModal(); return; }
   if (key === "modal:robot") { switchView("robots"); openRobotModal(); return; }
+  if (key === "modal:callcoach") { openCallCoachModal(getCallCoachCtx(), null); return; }
   if (key === "feed") { openFeedDrawer(); return; }
   if (key.startsWith("prospect:")) {
     const id = key.slice("prospect:".length);
