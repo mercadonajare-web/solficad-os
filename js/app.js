@@ -25,7 +25,7 @@ import {
   freshMatrix,
   freshClientTasks,
   freshDossier
-} from "./store.js";
+} from "./store.js?v=34";
 
 import {
   executeRobots,
@@ -34,16 +34,16 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js";
+} from "./modules-enterprise.js?v=34";
 
-import { renderProspeccionView } from "./module-prospeccion.js";
+import { renderProspeccionView } from "./module-prospeccion.js?v=34";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js";
+} from "./firebase-config.js?v=34";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -52,9 +52,10 @@ import {
   saveWorkspaceToCloud,
   markLeadProcessed,
   deleteIncomingLead,
+  purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js";
+} from "./cloud-firebase.js?v=34";
 
 let state = store.load();
 let activeView = "hoy";
@@ -1549,16 +1550,16 @@ $("drSaveBtn")?.addEventListener("click", () => {
   if (activeView === "hoy") renderHoy();
   toast("Prospecto guardado.");
 });
-$("drDeleteBtn")?.addEventListener("click", () => {
+$("drDeleteBtn")?.addEventListener("click", async () => {
   const p = state.prospects.find((x) => x.id === activeProspectId);
   if (!p || !confirm(`¿Eliminar "${p.empresa}"?`)) return;
   if (p.cloudLeadId) {
     state.processedLeadIds = Array.from(new Set([...(state.processedLeadIds || []), p.cloudLeadId])).slice(-200);
-    deleteIncomingLead(p.cloudLeadId);
+    await deleteIncomingLead(p.cloudLeadId);
   }
   state.prospects = state.prospects.filter((x) => x.id !== p.id);
   persist();
-  if (isCloudSignedIn()) saveWorkspaceToCloud(state);
+  if (isCloudSignedIn()) await saveWorkspaceToCloud(state);
   closeDrawer();
   renderCRM();
   if (activeView === "hoy") renderHoy();
@@ -2241,16 +2242,22 @@ $("importBackupInput")?.addEventListener("change", (e) => {
   };
   r.readAsText(file);
 });
-$("clearExamplesBtn")?.addEventListener("click", () => {
+$("clearExamplesBtn")?.addEventListener("click", async () => {
   if (!confirm("¿Borrar todos los registros [Ejemplo] y [Prueba] (clientes, prospectos, tareas, citas, cotizaciones y base DENUE de muestra) para dejar la nube limpia en cero?")) return;
   const isDemoOrTest = (x) => Boolean(x?.isExample) || /^\[(ejemplo|prueba)/i.test(String(x?.empresa || x?.title || ""));
   const removedPros = (state.prospects || []).filter(isDemoOrTest);
+  const cloudDeletes = [];
   removedPros.forEach((p) => {
     if (p.cloudLeadId) {
       state.processedLeadIds = Array.from(new Set([...(state.processedLeadIds || []), p.cloudLeadId])).slice(-200);
-      deleteIncomingLead(p.cloudLeadId);
+      cloudDeletes.push(deleteIncomingLead(p.cloudLeadId));
     }
   });
+  let purgedCount = 0;
+  if (isCloudSignedIn()) {
+    await Promise.all(cloudDeletes);
+    purgedCount = await purgeTestIncomingLeads();
+  }
   state.clients = (state.clients || []).filter((x) => !isDemoOrTest(x));
   state.prospects = (state.prospects || []).filter((x) => !isDemoOrTest(x));
   state.preProspects = (state.preProspects || []).filter((x) => !isDemoOrTest(x));
@@ -2276,10 +2283,10 @@ $("clearExamplesBtn")?.addEventListener("click", () => {
   ];
   persist();
   if (store.diskConnected) store.saveToDiskNow(state);
-  if (isCloudSignedIn()) saveWorkspaceToCloud(state);
+  if (isCloudSignedIn()) await saveWorkspaceToCloud(state);
   renderQuoteHistory();
   switchView(activeView);
-  toast("Base limpia y sincronizada en la nube.");
+  toast(purgedCount > 0 ? `Base limpia y ${purgedCount} lead(s) de prueba borrados de la nube.` : "Base limpia y sincronizada en la nube.");
 });
 $("restoreSeedBtn")?.addEventListener("click", () => {
   if (!confirm("¿Restaurar los datos de ejemplo de SOLFICAD OS?")) return;
