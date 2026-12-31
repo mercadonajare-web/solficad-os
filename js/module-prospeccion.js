@@ -4,7 +4,7 @@
     Guardia Anti-Spam Meta / WhatsApp · Lista No Contactar)
    ========================================================================== */
 
-import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=37";
+import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=38";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -198,13 +198,19 @@ function importPreProspectsBatch(ctx, parsedRows, opts = {}) {
   let skippedNoContact = 0;
   let capped = 0;
 
+  const hist = Array.isArray(state.contactedHistory) ? state.contactedHistory : [];
+  const histPhones = hist.filter((k) => String(k).startsWith("p:")).map((k) => k.slice(2));
+  const histNames = hist.filter((k) => String(k).startsWith("n:")).map((k) => k.slice(2));
+
   const existingPhones = new Set([
     ...state.preProspects.map((x) => normDigits(x.telefono)),
-    ...state.prospects.map((x) => normDigits(x.telefono))
+    ...state.prospects.map((x) => normDigits(x.telefono)),
+    ...histPhones
   ].filter(Boolean));
   const existingNames = new Set([
     ...state.preProspects.map((x) => normName(x.empresa)),
-    ...state.prospects.map((x) => normName(x.empresa))
+    ...state.prospects.map((x) => normName(x.empresa)),
+    ...histNames
   ].filter(Boolean));
 
   parsedRows.forEach((row) => {
@@ -467,6 +473,7 @@ export function renderProspeccionView(ctx, uiState) {
         ${PRE_PROSPECT_STATUSES.map((s) => `<option value="${s.id}" ${uiState.status === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
       </select>
       ${uncontactableCount > 0 ? `<button type="button" class="btn btn-ghost-danger btn-sm" id="prePurgeNoContactBtn" title="Elimina empresas sin teléfono ni correo válido y bloqueadas en No Contactar">🧹 Borrar sin contacto (${uncontactableCount})</button>` : ""}
+      ${preList.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="preClearBatchBtn" style="color:#991B1B;border-color:rgba(153,27,27,0.35);" title="Vacía la lista actual de Pre-Prospección para cargar tu siguiente lote de 300 sin tocar tu CRM ni Lista Negra">🗑 Vaciar lote (${preList.length})</button>` : ""}
       <button type="button" class="btn btn-outline btn-sm" id="preGoImportBtn">+ Importar CSV</button>
     </div>
 
@@ -540,6 +547,41 @@ export function renderProspeccionView(ctx, uiState) {
     };
   }
   document.getElementById("preGoImportBtn").onclick = () => { uiState.tab = "fuentes"; renderProspeccionView(ctx, uiState); };
+  const clearBatchBtn = document.getElementById("preClearBatchBtn");
+  if (clearBatchBtn) {
+    clearBatchBtn.onclick = async () => {
+      const current = state.preProspects || [];
+      if (!current.length) return;
+      if (!confirm(`¿Vaciar las ${current.length} empresas actuales de Pre-Prospección para subir tu siguiente lote?\n\n• CRM Ventas, Clientes 360°, Cotizaciones, Robots y Lista No Contactar quedan intactos.\n• Las empresas ya marcadas como Contactado, En CRM, Descartado o No Contactar se guardan en el historial anti-duplicados para no repetirlas en lotes futuros.`)) return;
+
+      const archiveSet = new Set(Array.isArray(state.contactedHistory) ? state.contactedHistory : []);
+      const keepStatuses = new Set(["contactado", "en_crm", "descartado", "no_contactar"]);
+      let archived = 0;
+      current.forEach((x) => {
+        if (!keepStatuses.has(x.status)) return;
+        let touched = false;
+        if (hasValidPhone(x.telefono)) { archiveSet.add(`p:${normDigits(x.telefono)}`); touched = true; }
+        const n = normName(x.empresa);
+        if (n) { archiveSet.add(`n:${n}`); touched = true; }
+        if (touched) archived++;
+      });
+      state.contactedHistory = Array.from(archiveSet).slice(-3000);
+      state.preProspects = [];
+      state._cloudPreTrimmed = false;
+      state._cloudPreSynced = 0;
+      state._cloudPreTotal = 0;
+      uiState.search = "";
+      uiState.municipio = "Todos";
+      uiState.status = "Todos";
+      uiState.limit = 100;
+
+      pushFeed("system", "🗑 Lote de Pre-Prospección vaciado", `${current.length} registros retirados (${archived} guardados en historial anti-duplicados).`, "");
+      persist();
+      if (typeof ctx.flushCloud === "function") await ctx.flushCloud();
+      renderProspeccionView(ctx, uiState);
+      toast("Lote vaciado. Listo para subir tu siguiente archivo de 300 empresas.");
+    };
+  }
   const purgeBtn = document.getElementById("prePurgeNoContactBtn");
   if (purgeBtn) {
     purgeBtn.onclick = () => {
