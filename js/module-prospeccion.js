@@ -4,7 +4,7 @@
     Guardia Anti-Spam Meta / WhatsApp · Lista No Contactar)
    ========================================================================== */
 
-import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=38";
+import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=39";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -253,7 +253,7 @@ function importPreProspectsBatch(ctx, parsedRows, opts = {}) {
 }
 
 export function renderProspeccionView(ctx, uiState) {
-  const { state, store, persist, toast, pushFeed, openSafeWaModal, promotePreToCrm } = ctx;
+  const { state, store, persist, toast, pushFeed, openSafeWaModal, openSafeMailModal, promotePreToCrm } = ctx;
   const safetyEl = document.getElementById("prospSafetyStrip");
   const mount = document.getElementById("prospeccionMount");
   if (!mount || !safetyEl) return;
@@ -517,7 +517,7 @@ export function renderProspeccionView(ctx, uiState) {
                   <div class="prosp-acts">
                     ${!blocked && telDigits ? `<button type="button" class="btn btn-outline btn-sm" data-pre-call="${esc(x.id)}" title="Llamar">📞</button>` : ""}
                     ${!blocked && telDigits ? `<button type="button" class="btn btn-wa btn-sm" data-pre-wa="${esc(x.id)}" title="Enviar WhatsApp 1 a 1 con guardia">WA</button>` : ""}
-                    ${!blocked && x.correo ? `<button type="button" class="btn btn-outline btn-sm" data-pre-mail="${esc(x.id)}" title="Correo personalizado">✉</button>` : ""}
+                    ${!blocked && hasValidEmail(x.correo) ? `<button type="button" class="btn btn-outline btn-sm" data-pre-mail="${esc(x.id)}" title="Correo personalizado">✉</button>` : ""}
                     ${!blocked && x.status !== "en_crm" ? `<button type="button" class="btn btn-ink btn-sm" data-pre-crm="${esc(x.id)}" title="Subir a CRM Ventas">→ CRM</button>` : ""}
                     ${!blocked ? `<button type="button" class="btn btn-ghost-danger btn-sm" data-pre-block="${esc(x.id)}" title="Bloquear en Lista No Contactar">🚫</button>` : `<small style="color:var(--muted)">Bloqueado</small>`}
                   </div>
@@ -623,12 +623,16 @@ export function renderProspeccionView(ctx, uiState) {
   mount.querySelectorAll("[data-pre-mail]").forEach((btn) => {
     btn.onclick = () => {
       const item = preList.find((x) => x.id === btn.getAttribute("data-pre-mail"));
-      if (!item || !item.correo) return;
+      if (!item || !hasValidEmail(item.correo)) return;
+      if (typeof openSafeMailModal === "function") {
+        openSafeMailModal(item);
+        return;
+      }
       const subj = `Pre-Cierre Fiscal Día 10 para ${item.empresa} — SOLFICAD`;
       const body = PROSPECT_SCRIPTS[0].build(item);
       if (item.status !== "en_crm") item.status = "contactado";
       persist();
-      window.open(`mailto:${encodeURIComponent(item.correo)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`, "_blank", "noopener");
+      window.location.href = `mailto:${encodeURIComponent(item.correo)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
       renderProspeccionView(ctx, uiState);
     };
   });
