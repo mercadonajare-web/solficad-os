@@ -41,6 +41,22 @@ const QUICK_CHIPS = [
   { label: "👥 Agregar a mi papá", query: "¿Cómo agrego a mi papá a la app?" }
 ];
 
+const PARTNER_QUICK_CHIPS = [
+  { label: "🧭 Tour para Luis Manuel", query: "Tour para Luis Manuel" },
+  { label: "⚡ ¿Qué sigue hoy?", query: "¿Qué sigue hoy?" },
+  { label: "📅 Fechas SAT", query: "¿Cuáles son las fechas SAT e ISN Jalisco?" },
+  { label: "💰 Precios 70/30", query: "Precios y acuerdo 70/30" },
+  { label: "📄 Cotizar PDF", query: "¿Cómo hago una cotización en PDF?" }
+];
+
+const COMMERCIAL_QUICK_CHIPS = [
+  { label: "🧭 Tour Prospección", query: "Tour de prospección" },
+  { label: "⚡ ¿Qué sigue hoy?", query: "¿Qué sigue hoy?" },
+  { label: "📞 Guión 15 min / Objeciones", query: "Guión de llamada 15 min y objeciones" },
+  { label: "🔎 Abrir Lote 01", query: "¿Cómo uso Prospección?" },
+  { label: "🎯 CRM Ventas", query: "¿Cómo paso un prospecto al CRM?" }
+];
+
 const TOUR_STEPS = {
   1: {
     title: "Parada 1 de 4 · Mi Día (Centro de Mando)",
@@ -198,11 +214,34 @@ function buildWelcomeHtml(email, profile) {
   };
 }
 
-function buildLiveSummary(state) {
-  const clients = (state?.clients || []).filter((c) => (c.status || "activo") !== "inactivo");
+function buildLiveSummary(state, role = "owner") {
   const prospects = state?.prospects || [];
   const preList = state?.preProspects || [];
   const tasks = state?.tasks || [];
+  const activePros = prospects.filter((p) => !["Cerrado", "Ganado", "Perdido"].includes(p.etapa));
+  const openTasks = tasks.filter((t) => t.status !== "completada");
+  const overdueTasks = openTasks.filter((t) => t.dueDate && t.dueDate < todayIso());
+
+  if (role === "comercial") {
+    const contacted = preList.filter((x) => x.status === "contactado").length;
+    const pendingPre = preList.filter((x) => x.status === "sin_revisar" || x.status === "validado").length;
+    const lines = [
+      `<strong>Resumen comercial en vivo:</strong>`,
+      `• Empresas en <b>Lote 01 (Prospección)</b>: <b>${preList.length}</b> (${pendingPre} por contactar · ${contacted} contactadas)`,
+      `• Prospectos activos en <b>CRM Ventas</b>: <b>${activePros.length}</b>`,
+      `• Tareas abiertas: <b>${openTasks.length}</b>${overdueTasks.length ? ` (<b>${overdueTasks.length} vencida(s)</b>)` : ""}`
+    ];
+    return {
+      html: lines.join("<br/>") + "<br/><br/>Prioridad: avanzar contactos del Lote 01, marcar <b>Contactado</b> y agendar llamadas de 15 min en el Calendario.",
+      actions: [
+        { label: "🔎 Ir a Prospección", action: "prospeccion:pre", primary: true },
+        { label: "🎯 Abrir CRM Ventas", action: "crm" },
+        { label: "📅 Calendario", action: "calendario" }
+      ]
+    };
+  }
+
+  const clients = (state?.clients || []).filter((c) => (c.status || "activo") !== "inactivo");
   const settings = state?.settings || { papaShare: 70, emmanuelShare: 30, emmanuelGoal: 6000 };
   const papaPct = Number(settings.papaShare ?? 70);
   const emPct = Number(settings.emmanuelShare ?? 30);
@@ -212,10 +251,6 @@ function buildLiveSummary(state) {
   const emShare = Math.round(monthlyRev * (emPct / 100));
   const lmShare = monthlyRev - emShare;
   const pctGoal = goal > 0 ? Math.min(100, Math.round((emShare / goal) * 100)) : 0;
-
-  const activePros = prospects.filter((p) => !["Cerrado", "Ganado", "Perdido"].includes(p.etapa));
-  const openTasks = tasks.filter((t) => t.status !== "completada");
-  const overdueTasks = openTasks.filter((t) => t.dueDate && t.dueDate < todayIso());
   const blockedCells = clients.reduce((acc, c) => {
     const vals = Object.values(c.matrix || {});
     return acc + vals.filter((v) => v === "cliente").length;
@@ -313,16 +348,31 @@ function searchLiveEntities(state, rawQuery) {
   return matches.slice(0, 5);
 }
 
-function resolveReply(rawQuery, state) {
+function resolveReply(rawQuery, state, role = "owner") {
   const q = norm(rawQuery);
   const safety = state?.settings?.safetyLimits || { maxWaColdPerDay: 12, maxCallsPerDay: 15, maxDmPerDay: 10 };
   const activeRobots = (state?.robots || []).filter((r) => r.enabled).length;
   const totalRobots = (state?.robots || []).length;
   const settings = state?.settings || { papaShare: 70, emmanuelShare: 30, emmanuelGoal: 6000 };
 
-  // 0. Tour interactivo
+  // 0. Tour interactivo según rol
+  if (/tour de prospeccion|guia comercial|tour comercial/.test(q) || (role === "comercial" && /tour|recorrido|tutorial|primera vez|ensena|mostrar la app/.test(q))) {
+    return COMMERCIAL_TOUR_STEPS[1];
+  }
   if (/tour|recorrido|tutorial|primera vez|ensena|mostrar la app|guia para luis/.test(q)) {
     return TOUR_STEPS[1];
+  }
+
+  // Guardia de mínimo privilegio en consultas del rol comercial
+  if (role === "comercial" && /70.?30|acuerdo|meta|gananci|facturac|ingreso|ajustes|respaldo|robot|matriz|clientes 360|expediente|contrato|e\.?firma|csd|opinion 32|agregar.*papa|firebase|uid|cotiz|precio|tabulador/.test(q)) {
+    return {
+      html: "Esta sección (<b>finanzas, clientes fiscales, contratos, robots o ajustes</b>) está reservada para <b>Dirección y Administración</b>.<br/><br/>Desde tu perfil puedes contactar el <b>Lote 01</b>, responder la <b>Bandeja</b>, actualizar el <b>CRM</b> y agendar llamadas de 15 min.",
+      actions: [
+        { label: "🔎 Ir a Prospección", action: "prospeccion:pre", primary: true },
+        { label: "🎯 Ir a CRM Ventas", action: "crm" },
+        { label: "📅 Calendario", action: "calendario" }
+      ]
+    };
   }
 
   // 0B. Guión de llamada 15 min y objeciones
@@ -344,7 +394,7 @@ function resolveReply(rawQuery, state) {
 
   // 1. Resumen en vivo
   if (/que sigue|hoy|pendiente|resumen|como vamos|urgencia|avance|estatus|estado del despacho/.test(q)) {
-    return buildLiveSummary(state);
+    return buildLiveSummary(state, role);
   }
 
   // 2. Agregar a papá / socio / acceso / Firebase / celular
@@ -619,15 +669,22 @@ export function initCopilot(ctx = {}) {
     scrollBottom();
   }
 
+  function currentRole(email, profile) {
+    if (isLuisUser(email, profile)) return "partner";
+    if (isEmmanuelUser(email, profile)) return "owner";
+    return "comercial";
+  }
+
   function renderWelcome() {
     const email = typeof ctx.getUserEmail === "function" ? ctx.getUserEmail() : "";
     const profile = typeof ctx.getUserProfile === "function" ? ctx.getUserProfile() : null;
+    const role = currentRole(email, profile);
     const w = buildWelcomeHtml(email, profile);
     if (titleEl) titleEl.textContent = "Asistente SOLFICAD";
     if (subEl) {
-      if (isLuisUser(email, profile)) {
+      if (role === "partner") {
         subEl.textContent = "Modo Dirección · Luis Manuel Mercado";
-      } else if (isEmmanuelUser(email, profile)) {
+      } else if (role === "owner") {
         subEl.textContent = "Modo Socio Operativo · Emmanuel Mercado";
       } else if (profile?.name === "Mayra") {
         subEl.textContent = "Modo Comercial · Mayra Mercado";
@@ -635,6 +692,10 @@ export function initCopilot(ctx = {}) {
         subEl.textContent = profile?.name ? `Modo Comercial · ${profile.name}` : "Modo Comercial · Prospección";
       }
     }
+    const chipList = role === "comercial" ? COMMERCIAL_QUICK_CHIPS : role === "partner" ? PARTNER_QUICK_CHIPS : QUICK_CHIPS;
+    chipsEl.innerHTML = chipList.map(
+      (c) => `<button type="button" class="cp-chip" data-cp-query="${esc(c.query)}">${esc(c.label)}</button>`
+    ).join("");
     msgsEl.innerHTML = "";
     appendMessage("bot", `<strong>${esc(w.title)}</strong><br/>${w.html}`, w.actions);
   }
@@ -645,7 +706,9 @@ export function initCopilot(ctx = {}) {
     hasUserMessages = true;
     appendMessage("user", esc(clean));
     const state = typeof ctx.getState === "function" ? ctx.getState() : {};
-    const reply = resolveReply(clean, state);
+    const email = typeof ctx.getUserEmail === "function" ? ctx.getUserEmail() : "";
+    const profile = typeof ctx.getUserProfile === "function" ? ctx.getUserProfile() : null;
+    const reply = resolveReply(clean, state, currentRole(email, profile));
     appendMessage("bot", reply.html, reply.actions || []);
   }
 
@@ -663,10 +726,7 @@ export function initCopilot(ctx = {}) {
     fab.setAttribute("aria-expanded", "false");
   }
 
-  // Render chips rápidos
-  chipsEl.innerHTML = QUICK_CHIPS.map(
-    (c) => `<button type="button" class="cp-chip" data-cp-query="${esc(c.query)}">${esc(c.label)}</button>`
-  ).join("");
+  // Chips rápidos se renderizan dinámicamente por rol en renderWelcome()
 
   chipsEl.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-cp-query]");
