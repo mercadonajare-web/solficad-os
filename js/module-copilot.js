@@ -36,7 +36,7 @@ const QUICK_CHIPS = [
   { label: "📞 Guión 15 min / Objeciones", query: "Guión de llamada 15 min y objeciones" },
   { label: "📄 Cotizar PDF", query: "¿Cómo hago una cotización en PDF?" },
   { label: "🔎 Cargar DENUE", query: "¿Cómo descargo y subo el DENUE INEGI?" },
-  { label: "💰 Precios 70/30", query: "Precios y acuerdo 70/30" },
+  { label: "📊 KPIs y Analítica", query: "¿Qué KPIs clave tiene Analítica BI?" },
   { label: "📅 Fechas SAT", query: "¿Cuáles son las fechas SAT e ISN Jalisco?" },
   { label: "👥 Agregar a mi papá", query: "¿Cómo agrego a mi papá a la app?" }
 ];
@@ -45,7 +45,7 @@ const PARTNER_QUICK_CHIPS = [
   { label: "🧭 Tour para Luis Manuel", query: "Tour para Luis Manuel" },
   { label: "⚡ ¿Qué sigue hoy?", query: "¿Qué sigue hoy?" },
   { label: "📅 Fechas SAT", query: "¿Cuáles son las fechas SAT e ISN Jalisco?" },
-  { label: "💰 Precios 70/30", query: "Precios y acuerdo 70/30" },
+  { label: "📊 KPIs y Analítica", query: "¿Qué KPIs clave tiene Analítica BI?" },
   { label: "📄 Cotizar PDF", query: "¿Cómo hago una cotización en PDF?" }
 ];
 
@@ -242,15 +242,9 @@ function buildLiveSummary(state, role = "owner") {
   }
 
   const clients = (state?.clients || []).filter((c) => (c.status || "activo") !== "inactivo");
-  const settings = state?.settings || { papaShare: 70, emmanuelShare: 30, emmanuelGoal: 6000 };
-  const papaPct = Number(settings.papaShare ?? 70);
-  const emPct = Number(settings.emmanuelShare ?? 30);
-  const goal = Number(settings.emmanuelGoal ?? 6000);
-
   const monthlyRev = clients.reduce((sum, c) => sum + (Number(c.iguala) || 0), 0);
-  const emShare = Math.round(monthlyRev * (emPct / 100));
-  const lmShare = monthlyRev - emShare;
-  const pctGoal = goal > 0 ? Math.min(100, Math.round((emShare / goal) * 100)) : 0;
+  const d10Done = clients.filter((c) => (c.matrix || {}).precierre === "listo").length;
+  const d10Pct = clients.length ? Math.round((d10Done / clients.length) * 100) : 0;
   const blockedCells = clients.reduce((acc, c) => {
     const vals = Object.values(c.matrix || {});
     return acc + vals.filter((v) => v === "cliente").length;
@@ -259,8 +253,7 @@ function buildLiveSummary(state, role = "owner") {
 
   const lines = [
     `<strong>Resumen en vivo del despacho:</strong>`,
-    `• Clientes activos: <b>${clients.length}</b> (${mxn(monthlyRev)}/mes · LM ${papaPct}%: ${mxn(lmShare)} · EM ${emPct}%: ${mxn(emShare)})`,
-    `• Meta Emmanuel: <b>${mxn(emShare)} / ${mxn(goal)}</b> (${pctGoal}%)`,
+    `• Clientes activos: <b>${clients.length}</b> (${mxn(monthlyRev)}/mes · Pre-Cierre Día 10: <b>${d10Pct}%</b>)`,
     `• Prospectos activos en CRM: <b>${activePros.length}</b> · En Pre-Prospección: <b>${preList.length}</b>`,
     `• Tareas abiertas: <b>${openTasks.length}</b>${overdueTasks.length ? ` (<b>${overdueTasks.length} vencida(s)</b>)` : ""} · Bloqueos en Matriz: <b>${blockedCells}</b>`
   ];
@@ -563,20 +556,19 @@ function resolveReply(rawQuery, state, role = "owner") {
     };
   }
 
-  // 11. Acuerdo 70/30 / Analítica BI / Precios / Meta
-  if (/70|30|reparto|ganancia|meta|6000|6,000|precio|honorario|iguala|analitica|bi|rentabilidad/.test(q)) {
-    const goal = Number(settings.emmanuelGoal ?? 6000);
-    const needed = Math.ceil((goal / ((Number(settings.emmanuelShare ?? 30)) / 100)) / 5000);
+  // 11. Analítica BI / KPIs de Despacho Contable (sin exponer metas personales)
+  if (/kpi|indicador|cobranza|ecr|32-?d|retencion|pipeline|70|30|reparto|ganancia|meta|precio|honorario|iguala|analitica|bi|rentabilidad/.test(q)) {
     return {
       html: [
-        `<strong>Acuerdo Interno ${settings.papaShare ?? 70} / ${settings.emmanuelShare ?? 30} y Meta:</strong>`,
-        `• Luis Manuel: <b>${settings.papaShare ?? 70}%</b> (dirección técnica y fiscal).`,
-        `• Emmanuel: <b>${settings.emmanuelShare ?? 30}%</b> (prospección, ventas y operación) · Meta: <b>${mxn(goal)}/mes</b>.`,
-        `• Ejemplo rápido: con <b>${needed} cliente(s) Etapa 02 ($5,000/mes)</b> alcanzas ${mxn(needed * 5000)}/mes totales → superas tu meta.`
+        `<strong>KPIs clave de SOLFICAD en Analítica BI:</strong>`,
+        `• <b>MRR y ARPC:</b> ingreso mensual recurrente, ticket promedio y proyección anual (ARR).`,
+        `• <b>Efectividad de Cobranza (ECR):</b> % de igualas cobradas en el mes (referencia ≥ 95%).`,
+        `• <b>Salud Fiscal (32-D):</b> % de clientes con Opinión 32-D Positiva, Buzón y e.firma/CSD vigentes.`,
+        `• <b>Puntualidad Día 10 / SAT Día 15:</b> avance real de la Matriz y bloqueos por cliente.`,
+        `• <b>Tarifa Efectiva (EHR) y Retención:</b> iguala ÷ horas invertidas para detectar cuentas subvaluadas.`
       ].join("<br/>"),
       actions: [
-        { label: "Ver Analítica BI", action: "analitica", primary: true },
-        { label: "Ajustar 70/30", action: "ajustes" }
+        { label: "Ver Analítica BI", action: "analitica", primary: true }
       ]
     };
   }
