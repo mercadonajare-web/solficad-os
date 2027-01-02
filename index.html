@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=319" />
+  <link rel="stylesheet" href="styles.css?v=320" />
 </head>
 <body>
 
@@ -46,13 +46,13 @@
         <img src="assets/icon.svg" alt="SOLFICAD" class="brand-icon" />
         <div>
           <strong class="brand-word">SOLFICAD</strong>
-          <span class="brand-sub">OS · v3.19</span>
+          <span class="brand-sub">OS · v3.20</span>
         </div>
         <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Cerrar menú">✕</button>
       </div>
 
       <nav class="side-nav">
-        <span class="nav-group-lbl">Operación</span>
+        <span class="nav-group-lbl" id="navLblOperacion">Operación</span>
         <button type="button" class="nav-btn active" data-view="hoy">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           <span>Mi Día</span>
@@ -76,7 +76,7 @@
           <span>Clientes 360°</span>
         </button>
 
-        <span class="nav-group-lbl">Comercial &amp; BI</span>
+        <span class="nav-group-lbl" id="navLblComercial">Comercial &amp; BI</span>
         <button type="button" class="nav-btn" data-view="prospeccion">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M11 8v6M8 11h6"/></svg>
           <span>Prospección</span>
@@ -114,8 +114,9 @@
       <div class="sidebar-sync-card">
         <span class="sync-dot" id="syncStatusDot"></span>
         <div style="flex:1;min-width:0;">
-          <strong id="syncStatusTitle">Modo local v3.19</strong>
+          <strong id="syncStatusTitle">Modo local v3.20</strong>
           <small id="syncStatusSub">Prospección Ética · Listo para Fase 2B</small>
+          <span class="sync-role-pill is-hidden" id="syncRolePill"></span>
         </div>
         <button type="button" class="btn-sync-logout is-hidden" id="cloudSignOutBtn" title="Cerrar sesión de la nube">Salir</button>
       </div>
@@ -819,9 +820,17 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
         <span>Tareas</span>
       </button>
+      <button type="button" class="m-nav-btn is-hidden" data-view="prospeccion" data-mobile-only-role="comercial">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M11 8v6M8 11h6"/></svg>
+        <span>Prospección</span>
+      </button>
       <button type="button" class="m-nav-btn" data-view="crm">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/></svg>
         <span>CRM</span>
+      </button>
+      <button type="button" class="m-nav-btn is-hidden" data-view="bandeja" data-mobile-only-role="comercial">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Bandeja</span>
       </button>
       <button type="button" class="m-nav-btn" id="mobileMoreBtn" aria-label="Abrir menú lateral" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
@@ -1003,6 +1012,6 @@
 
   <div class="global-toast is-hidden no-print" id="globalToast" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=319"></script>
+  <script type="module" src="js/app.js?v=320"></script>
 </body>
 </html>
