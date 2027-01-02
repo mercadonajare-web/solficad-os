@@ -5,11 +5,13 @@
    ========================================================================== */
 
 const FIREBASE_VERSION = "11.6.1";
+const APP_CHECK_SITE_KEY = "6LdwuVYuAAAAAKJxx4IWJuoQ4oF3lITK-5xm3SCD";
 const SESSION_CLIENT_ID = `cli-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const MAX_CLOUD_JSON_BYTES = 480000;
 
 let sdkPromise = null;
 let appInstance = null;
+let appCheckInstance = null;
 let authInstance = null;
 let dbInstance = null;
 let unsubWorkspace = null;
@@ -25,8 +27,9 @@ async function loadFirebaseSdk() {
     sdkPromise = Promise.all([
       import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`),
       import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-auth.js`),
-      import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-firestore.js`)
-    ]).then(([appMod, authMod, fsMod]) => ({ appMod, authMod, fsMod }));
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-firestore.js`),
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app-check.js`).catch(() => null)
+    ]).then(([appMod, authMod, fsMod, appCheckMod]) => ({ appMod, authMod, fsMod, appCheckMod }));
   }
   return sdkPromise;
 }
@@ -66,11 +69,24 @@ export async function initFirebaseCloud(config, callbacks = {}) {
   if (!config) return false;
   saveErrorHandler = typeof onSaveError === "function" ? onSaveError : null;
 
-  const { appMod, authMod, fsMod } = await loadFirebaseSdk();
+  const { appMod, authMod, fsMod, appCheckMod } = await loadFirebaseSdk();
   if (!appInstance) {
     appInstance = appMod.getApps().length
       ? appMod.getApp()
       : appMod.initializeApp(config);
+  }
+  if (
+    !appCheckInstance &&
+    appCheckMod &&
+    APP_CHECK_SITE_KEY &&
+    (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))
+  ) {
+    try {
+      appCheckInstance = appCheckMod.initializeAppCheck(appInstance, {
+        provider: new appCheckMod.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY),
+        isTokenAutoRefreshEnabled: true
+      });
+    } catch {}
   }
   authInstance = authMod.getAuth(appInstance);
   dbInstance = fsMod.getFirestore(appInstance);
