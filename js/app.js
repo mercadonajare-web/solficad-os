@@ -66,7 +66,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=316";
+} from "./cloud-firebase.js?v=317";
 
 let state = store.load();
 let activeView = "hoy";
