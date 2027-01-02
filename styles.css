@@ -316,6 +316,19 @@ html, body {
 /* ==========================================================================
    V3.0: ANALÍTICA BI
    ========================================================================== */
+.bi-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.bi-pill-warn {
+  font-family: var(--font-mono); font-size: 0.61rem; font-weight: 600;
+  color: #991B1B; background: #FEE2E2; border: 1px solid rgba(153,27,27,0.22);
+  padding: 1px 6px; border-radius: 99px; margin-left: 5px; white-space: nowrap;
+}
+.bi-mini-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 8px; border-top: 1px dashed var(--rule-strong); }
+.bi-mini-box { background: var(--sand); border: 1px solid var(--rule); border-radius: 7px; padding: 7px 9px; }
+.bi-mini-box span { display: block; font-family: var(--font-mono); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.bi-mini-box strong { display: block; font-family: var(--font-mono); font-size: 0.85rem; color: var(--ink); margin-top: 2px; }
+.bi-mini-box small { display: block; font-size: 0.65rem; color: var(--muted); margin-top: 1px; }
+.bi-split-row { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px dashed rgba(250,247,242,0.16); }
+.bi-split-chip { font-family: var(--font-mono); font-size: 0.65rem; padding: 3px 8px; border-radius: 99px; background: rgba(250,247,242,0.1); color: var(--alabaster); }
 .bi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
 .bi-card {
   background: var(--paper); border: 1px solid var(--rule-strong); border-top: 3px solid var(--ink);
@@ -1788,6 +1801,8 @@ label + label { margin-top: 7px; }
   .os-main { padding: 0 13px 84px; }
   .tasks-kanban { grid-template-columns: 1fr; }
   .plazos-grid, .bi-grid, .cal-layout { grid-template-columns: 1fr; }
+  .bi-kpi-strip { grid-template-columns: 1fr 1fr; gap: 9px; }
+  .bi-mini-grid { grid-template-columns: 1fr; }
   .cal-cell { min-height: 62px; }
   .cal-pill { font-size: 0.54rem; padding: 1px 3px; }
   .data-table { min-width: 700px; }
