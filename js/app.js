@@ -26,7 +26,7 @@ import {
   freshClientTasks,
   freshDossier,
   getCleanEmptyState
-} from "./store.js?v=318";
+} from "./store.js?v=319";
 
 import {
   executeRobots,
@@ -35,26 +35,26 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=318";
+} from "./modules-enterprise.js?v=319";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=318";
-import { initCopilot } from "./module-copilot.js?v=318";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=318";
-import { openCallCoachModal } from "./module-call-coach.js?v=318";
+import { renderProspeccionView } from "./module-prospeccion.js?v=319";
+import { initCopilot } from "./module-copilot.js?v=319";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=319";
+import { openCallCoachModal } from "./module-call-coach.js?v=319";
 import {
   IMSS_ISN_OPTIONS,
   CARPETA_OPTIONS,
   computeExecMetrics,
   buildExecReportSummaryText,
   printExecutiveReportPDF
-} from "./module-exec-report.js?v=318";
+} from "./module-exec-report.js?v=319";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=318";
+} from "./firebase-config.js?v=319";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -67,7 +67,7 @@ import {
   isCloudSignedIn,
   getCloudUserEmail,
   getCloudUserProfile
-} from "./cloud-firebase.js?v=318";
+} from "./cloud-firebase.js?v=319";
 
 let state = store.load();
 let activeView = "hoy";
@@ -126,6 +126,11 @@ const todayIso = () => fmtLocalIso(new Date());
 const offsetIso = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return fmtLocalIso(d); };
 const daysBetween = (a, b) => !a ? 999 : Math.round((new Date(a + "T00:00:00") - new Date(b + "T00:00:00")) / 86400000);
 const isActiveClient = (c) => (c?.status || "activo") !== "inactivo";
+const ownerChipClass = (name) => (name === "Luis Manuel" ? "owner-LM" : name === "Mayra" ? "owner-MA" : "");
+const defaultCurrentAssignee = () => {
+  const n = getCloudUserProfile()?.name;
+  return ["Emmanuel", "Luis Manuel", "Mayra"].includes(n) ? n : "Emmanuel";
+};
 
 function normalizeCrmRegimen(raw) {
   const s = String(raw || "").toLowerCase();
@@ -952,7 +957,7 @@ function renderMatrix() {
           <span class="mx-cli-rfc">${esc(c.rfc || "RFC pendiente")} · ${esc(c.regimen)}</span>
           <span class="mx-cli-sat">${esc(satDeadlineHint(c.rfc))}</span>
         </td>
-        <td><span class="owner-chip ${c.assignee === "Luis Manuel" ? "owner-LM" : ""}">${esc(c.assignee || "Emmanuel")}</span></td>
+        <td><span class="owner-chip ${ownerChipClass(c.assignee)}">${esc(c.assignee || "Emmanuel")}</span></td>
         <td class="mx-prog"><strong>${pct}%</strong><div class="mx-bar"><div style="width:${pct}%"></div></div></td>
         ${MATRIX_COLS.map((col) => {
           const st = mx[col.key] || "pendiente";
@@ -1099,7 +1104,7 @@ function renderClients360() {
           <div class="mx-bar"><div style="width:${pct}%"></div></div>
         </div>
         <div class="cc-foot">
-          <span class="owner-chip ${c.assignee === "Luis Manuel" ? "owner-LM" : ""}">${esc(c.assignee || "Emmanuel")}</span>
+          <span class="owner-chip ${ownerChipClass(c.assignee)}">${esc(c.assignee || "Emmanuel")}</span>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn btn-outline btn-sm" data-open-360="${esc(c.id)}:precierre">Pre-Cierre</button>
             <button type="button" class="btn btn-ink btn-sm" data-open-360="${esc(c.id)}:fiscal">Expediente 360°</button>
@@ -1167,7 +1172,7 @@ function renderC360Body(c) {
         </div>
         <div class="form-row">
           <label>Régimen<select id="f360Reg"><option ${c.regimen === "Persona Moral" ? "selected" : ""}>Persona Moral</option><option ${c.regimen === "PFAE" ? "selected" : ""}>PFAE</option><option ${c.regimen === "RESICO" ? "selected" : ""}>RESICO</option></select></label>
-          <label>Socio responsable<select id="f360Owner"><option ${c.assignee === "Emmanuel" ? "selected" : ""}>Emmanuel</option><option ${c.assignee === "Luis Manuel" ? "selected" : ""}>Luis Manuel</option></select></label>
+          <label>Socio / Responsable<select id="f360Owner"><option ${c.assignee === "Emmanuel" ? "selected" : ""}>Emmanuel</option><option ${c.assignee === "Luis Manuel" ? "selected" : ""}>Luis Manuel</option><option ${c.assignee === "Mayra" ? "selected" : ""}>Mayra</option></select></label>
         </div>
         <div class="form-row">
           <label>Giro / Particularidad<input id="f360Giro" type="text" value="${esc(c.giro || "")}" /></label>
@@ -2643,7 +2648,8 @@ function refreshCloudSettingsUI() {
     const email = getCloudUserEmail();
     const profile = getCloudUserProfile();
     const label = profile?.name ? `${profile.name} · ${email}` : email;
-    if (pill) { pill.textContent = `Conectado · ${label}`; pill.className = "status-live"; }
+    const pillLabel = profile?.fullName || label;
+    if (pill) { pill.textContent = `Conectado · ${pillLabel}`; pill.className = "status-live"; }
     if (discBtn) discBtn.classList.toggle("is-hidden", Boolean(EMBEDDED_FIREBASE_CONFIG));
     if (outBtn) outBtn.classList.remove("is-hidden");
     if (setOutBtn) setOutBtn.classList.remove("is-hidden");
@@ -3143,7 +3149,7 @@ function openClientModal() {
   $("modalForm").innerHTML = `
     <div class="form-row"><label>Empresa / Nombre *<input name="empresa" required /></label><label>RFC<input name="rfc" placeholder="ABC200101XYZ" /></label></div>
     <div class="form-row"><label>Contacto<input name="contacto" /></label><label>WhatsApp<input name="telefono" placeholder="33 0000 0000" /></label></div>
-    <div class="form-row"><label>Régimen<select name="regimen"><option>Persona Moral</option><option>PFAE</option><option>RESICO</option></select></label><label>Socio responsable<select name="assignee"><option>Emmanuel</option><option>Luis Manuel</option></select></label></div>
+    <div class="form-row"><label>Régimen<select name="regimen"><option>Persona Moral</option><option>PFAE</option><option>RESICO</option></select></label><label>Responsable<select name="assignee"><option>Emmanuel</option><option>Luis Manuel</option><option>Mayra</option></select></label></div>
     <div class="form-row"><label>Iguala mensual ($)<input name="iguala" type="number" step="100" value="5000" /></label><label>Giro / Notas<input name="giro" placeholder="Ej. Transporte, comercio..." /></label></div>
     <div class="form-row"><label>Vence e.firma<input name="efirmaExp" type="date" /></label><label>Vence CSD<input name="csdExp" type="date" /></label></div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" id="mCancelBtn">Cancelar</button><button type="submit" class="btn btn-sage">Agregar Cliente</button></div>
@@ -3205,7 +3211,7 @@ function openTaskModal(existing = null) {
   const isEdit = Boolean(existing);
   const t = existing || {
     title: "", description: "", status: "pendiente", priority: "media",
-    assignee: "Emmanuel", dueDate: todayIso(), linkedType: "", linkedId: "", subtasks: []
+    assignee: defaultCurrentAssignee(), dueDate: todayIso(), linkedType: "", linkedId: "", subtasks: []
   };
   const entityOptions = [
     `<option value="">— Sin vincular —</option>`,
@@ -3222,7 +3228,7 @@ function openTaskModal(existing = null) {
       <label>Prioridad<select name="priority">${TASK_PRIORITIES.map((p) => `<option value="${p.id}" ${t.priority === p.id ? "selected" : ""}>${p.label}</option>`).join("")}</select></label>
     </div>
     <div class="form-row">
-      <label>Responsable<select name="assignee"><option ${t.assignee === "Emmanuel" ? "selected" : ""}>Emmanuel</option><option ${t.assignee === "Luis Manuel" ? "selected" : ""}>Luis Manuel</option></select></label>
+      <label>Responsable<select name="assignee"><option ${t.assignee === "Emmanuel" ? "selected" : ""}>Emmanuel</option><option ${t.assignee === "Luis Manuel" ? "selected" : ""}>Luis Manuel</option><option ${t.assignee === "Mayra" ? "selected" : ""}>Mayra</option></select></label>
       <label>Fecha límite<input name="dueDate" type="date" value="${esc(t.dueDate || "")}" /></label>
     </div>
     <label>Vincular a Cliente o Prospecto<select name="linked">${entityOptions}</select></label>
@@ -3291,6 +3297,7 @@ function openTaskModal(existing = null) {
 
 function openEventModal(defaultDate = "") {
   const dateVal = defaultDate || calState.selectedDate || todayIso();
+  const defEvOwner = defaultCurrentAssignee();
   $("modalTitle").textContent = "Nueva Cita / Recordatorio";
   $("modalForm").innerHTML = `
     <label>Título de la cita *<input name="title" required placeholder="Ej. Visita en oficina / Llamada 15 min" /></label>
@@ -3299,7 +3306,7 @@ function openEventModal(defaultDate = "") {
       <label>Hora<input name="time" type="text" value="10:00" placeholder="10:00" /></label>
     </div>
     <div class="form-row">
-      <label>Responsable<select name="assignee"><option>Emmanuel</option><option>Luis Manuel</option></select></label>
+      <label>Responsable<select name="assignee"><option ${defEvOwner === "Emmanuel" ? "selected" : ""}>Emmanuel</option><option ${defEvOwner === "Luis Manuel" ? "selected" : ""}>Luis Manuel</option><option ${defEvOwner === "Mayra" ? "selected" : ""}>Mayra</option></select></label>
       <label>Cliente / Empresa<input name="linkedLabel" placeholder="Opcional" /></label>
     </div>
     <label>Notas<textarea name="notes" rows="2"></textarea></label>
@@ -3342,7 +3349,7 @@ function openRobotModal() {
     </label>
     <label>Título automático (usa {empresa}) *<input name="payloadTitle" required placeholder="Ej. Confirmar propuesta con {empresa}" /></label>
     <div class="form-row">
-      <label>Responsable<select name="assignee"><option>Emmanuel</option><option>Luis Manuel</option></select></label>
+      <label>Responsable<select name="assignee"><option>Emmanuel</option><option>Luis Manuel</option><option>Mayra</option></select></label>
       <label>Plazo (+ días)<input name="dueOffsetDays" type="number" min="0" max="60" value="2" /></label>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" id="mCancelBtn">Cancelar</button><button type="submit" class="btn btn-terra">Activar Robot</button></div>
