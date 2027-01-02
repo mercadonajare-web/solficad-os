@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=318" />
+  <link rel="stylesheet" href="styles.css?v=319" />
 </head>
 <body>
 
@@ -27,7 +27,7 @@
           <h1>SOLFICAD OS</h1>
         </div>
       </div>
-      <p class="auth-sub">Luis Manuel y Emmanuel Mercado · Sincronización en vivo entre PC y celular.</p>
+      <p class="auth-sub">Equipo SOLFICAD · Luis Manuel, Emmanuel y Mayra · Sincronización en vivo.</p>
       <form id="authForm" class="auth-form">
         <label>Correo electrónico<input type="email" id="authEmail" required autocomplete="username" placeholder="solficad@gmail.com" /></label>
         <label>Contraseña<input type="password" id="authPassword" required autocomplete="current-password" placeholder="••••••••" /></label>
@@ -46,7 +46,7 @@
         <img src="assets/icon.svg" alt="SOLFICAD" class="brand-icon" />
         <div>
           <strong class="brand-word">SOLFICAD</strong>
-          <span class="brand-sub">OS · v3.18</span>
+          <span class="brand-sub">OS · v3.19</span>
         </div>
         <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Cerrar menú">✕</button>
       </div>
@@ -114,7 +114,7 @@
       <div class="sidebar-sync-card">
         <span class="sync-dot" id="syncStatusDot"></span>
         <div style="flex:1;min-width:0;">
-          <strong id="syncStatusTitle">Modo local v3.18</strong>
+          <strong id="syncStatusTitle">Modo local v3.19</strong>
           <small id="syncStatusSub">Prospección Ética · Listo para Fase 2B</small>
         </div>
         <button type="button" class="btn-sync-logout is-hidden" id="cloudSignOutBtn" title="Cerrar sesión de la nube">Salir</button>
@@ -272,9 +272,10 @@
           <div class="mx-filters">
             <input type="search" id="mxSearch" placeholder="Buscar empresa, RFC o giro..." />
             <select id="mxOwnerFilter" aria-label="Filtrar por responsable">
-              <option value="Todos">Todos los socios</option>
+              <option value="Todos">Todo el equipo</option>
               <option value="Emmanuel">Emmanuel</option>
               <option value="Luis Manuel">Luis Manuel</option>
+              <option value="Mayra">Mayra</option>
             </select>
             <select id="mxQuickFilter" aria-label="Filtro rápido">
               <option value="Todos">Todos los estados</option>
@@ -666,10 +667,11 @@
 
         <div class="filter-bar">
           <input type="search" id="taskSearch" placeholder="Buscar tarea o cliente vinculado..." />
-          <select id="taskOwnerFilter" aria-label="Filtrar socio">
-            <option value="Todos">Todos los socios</option>
+          <select id="taskOwnerFilter" aria-label="Filtrar responsable">
+            <option value="Todos">Todo el equipo</option>
             <option>Emmanuel</option>
             <option>Luis Manuel</option>
+            <option>Mayra</option>
           </select>
           <select id="taskStatusFilter" aria-label="Filtrar estado">
             <option value="Todos">Todos los estados</option>
@@ -839,7 +841,7 @@
       <button type="button" class="icon-close" id="feedCloseBtn">✕</button>
     </div>
     <div class="feed-compose">
-      <textarea id="feedPostInput" rows="2" placeholder="Publicar aviso interno para Luis Manuel y Emmanuel..."></textarea>
+      <textarea id="feedPostInput" rows="2" placeholder="Publicar aviso interno para el equipo (Luis Manuel, Emmanuel y Mayra)..."></textarea>
       <div style="display:flex;justify-content:flex-end;">
         <button type="button" class="btn btn-terra btn-sm" id="feedPostBtn">Publicar</button>
       </div>
@@ -1001,6 +1003,6 @@
 
   <div class="global-toast is-hidden no-print" id="globalToast" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=318"></script>
+  <script type="module" src="js/app.js?v=319"></script>
 </body>
 </html>
