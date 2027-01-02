@@ -156,7 +156,7 @@ export function renderTasksView(ctx, uiState) {
           ${t.createdByRobot ? `<span class="exp-pill exp-robot">🤖 Robot</span>` : ""}
         </div>
         <div class="task-foot">
-          <span class="owner-chip ${t.assignee === "Luis Manuel" ? "owner-LM" : ""}">${esc(t.assignee || "Emmanuel")}</span>
+          <span class="owner-chip ${t.assignee === "Luis Manuel" ? "owner-LM" : t.assignee === "Mayra" ? "owner-MA" : ""}">${esc(t.assignee || "Emmanuel")}</span>
           <span class="${dueCls}">${esc(dueTxt)}</span>
           <button type="button" class="timer-mini-btn ${isRunning ? "is-live" : ""}" data-task-timer="${esc(t.id)}" title="${isRunning ? "Pausar cronómetro" : "Iniciar cronómetro"}">
             ${isRunning ? "■" : "▶"} <span class="mono-num">${fmtDuration(liveSec)}</span>
@@ -233,7 +233,7 @@ export function renderTasksView(ctx, uiState) {
                     ${t.createdByRobot ? ` <span class="exp-pill exp-robot">🤖 ${esc(t.createdByRobot)}</span>` : ""}
                   </td>
                   <td><span class="exp-pill st-tsk-${esc(t.status)}">${esc(stObj.label)}</span></td>
-                  <td><span class="owner-chip ${t.assignee === "Luis Manuel" ? "owner-LM" : ""}">${esc(t.assignee)}</span></td>
+                  <td><span class="owner-chip ${t.assignee === "Luis Manuel" ? "owner-LM" : t.assignee === "Mayra" ? "owner-MA" : ""}">${esc(t.assignee)}</span></td>
                   <td><span class="prio-label prio-txt-${esc(t.priority || "media")}">${esc(t.priority || "media")}</span></td>
                   <td><span class="${dueCls}">${esc(t.dueDate || "Sin fecha")}</span></td>
                   <td class="r">
