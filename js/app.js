@@ -24,8 +24,9 @@ import {
   satDeadlineHint,
   freshMatrix,
   freshClientTasks,
-  freshDossier
-} from "./store.js?v=315";
+  freshDossier,
+  getCleanEmptyState
+} from "./store.js?v=316";
 
 import {
   executeRobots,
@@ -34,26 +35,26 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=315";
+} from "./modules-enterprise.js?v=316";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=315";
-import { initCopilot } from "./module-copilot.js?v=315";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=315";
-import { openCallCoachModal } from "./module-call-coach.js?v=315";
+import { renderProspeccionView } from "./module-prospeccion.js?v=316";
+import { initCopilot } from "./module-copilot.js?v=316";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=316";
+import { openCallCoachModal } from "./module-call-coach.js?v=316";
 import {
   IMSS_ISN_OPTIONS,
   CARPETA_OPTIONS,
   computeExecMetrics,
   buildExecReportSummaryText,
   printExecutiveReportPDF
-} from "./module-exec-report.js?v=315";
+} from "./module-exec-report.js?v=316";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=315";
+} from "./firebase-config.js?v=316";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -65,7 +66,7 @@ import {
   purgeTestIncomingLeads,
   isCloudSignedIn,
   getCloudUserEmail
-} from "./cloud-firebase.js?v=315";
+} from "./cloud-firebase.js?v=316";
 
 let state = store.load();
 let activeView = "hoy";
@@ -89,6 +90,31 @@ const timer = { activeTaskId: null, startedAt: 0, sessionElapsed: 0, intervalId:
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function safeHttpUrl(raw, fallback = "") {
+  const s = String(raw || "").trim();
+  if (!s) return fallback;
+  try {
+    const u = new URL(s);
+    if (u.protocol === "https:") return u.href;
+    if (u.protocol === "http:" && ["127.0.0.1", "localhost"].includes(u.hostname)) return u.href;
+  } catch {}
+  return fallback;
+}
+function stripDangerousKeys(val) {
+  if (Array.isArray(val)) return val.map(stripDangerousKeys);
+  if (val && typeof val === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+      out[k] = stripDangerousKeys(v);
+    }
+    return out;
+  }
+  return val;
+}
+const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+let authFailCount = 0;
+let authLockUntilMs = 0;
 const mxn = (n, d = 0) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: d, maximumFractionDigits: d });
 const cleanPhone = (p) => {
   const digits = String(p || "").replace(/\D/g, "");
@@ -1495,12 +1521,15 @@ function buildSocialLinks(p) {
   const waDigits = cleanPhone(p?.telefono);
   const igClean = String(p?.igHandle || "").trim().replace(/^@/, "");
   const fbClean = String(p?.fbHandle || "").trim();
+  const safeIgDefault = safeHttpUrl(soc.igUrl !== "https://instagram.com/" ? soc.igUrl : "", "https://www.instagram.com/solficad/");
+  const safeFbDefault = safeHttpUrl(soc.fbUrl !== "https://facebook.com/" ? soc.fbUrl : "", "https://www.facebook.com/solficad/");
+  const safeMeta = safeHttpUrl(soc.metaInboxUrl, "https://business.facebook.com/latest/inbox/all");
   return {
     wa: waDigits ? `https://wa.me/${waDigits}` : "",
-    ig: igClean ? `https://ig.me/m/${encodeURIComponent(igClean)}` : ((soc.igUrl && soc.igUrl !== "https://instagram.com/") ? soc.igUrl : "https://www.instagram.com/solficad/"),
-    fb: fbClean ? `https://m.me/${encodeURIComponent(fbClean)}` : ((soc.fbUrl && soc.fbUrl !== "https://facebook.com/") ? soc.fbUrl : "https://www.facebook.com/solficad/"),
+    ig: igClean ? `https://ig.me/m/${encodeURIComponent(igClean)}` : safeIgDefault,
+    fb: fbClean ? `https://m.me/${encodeURIComponent(fbClean)}` : safeFbDefault,
     tel: waDigits ? `tel:+${waDigits}` : "",
-    meta: soc.metaInboxUrl || "https://business.facebook.com/latest/inbox/all"
+    meta: safeMeta
   };
 }
 
@@ -2426,17 +2455,17 @@ function renderSocialConnectPane() {
       <article class="social-card" style="border-top-color:#8B2F57;">
         <div class="social-card-top"><h3>Instagram DM</h3><span class="status-fase2">PUENTE · API FASE 3C</span></div>
         <p>Hoy abre el DM directo (<code>ig.me/m/@usuario</code>) y te permite registrar el mensaje entrante en la Bandeja. Para recibir DMs en automático se requiere Webhook HTTPS en Fase 2B/3C.</p>
-        <a class="btn btn-outline btn-sm" href="${esc((soc.igUrl && soc.igUrl !== "https://instagram.com/") ? soc.igUrl : "https://www.instagram.com/solficad/")}" target="_blank" rel="noopener">Abrir Instagram ↗</a>
+        <a class="btn btn-outline btn-sm" href="${esc(safeHttpUrl(soc.igUrl !== "https://instagram.com/" ? soc.igUrl : "", "https://www.instagram.com/solficad/"))}" target="_blank" rel="noopener">Abrir Instagram ↗</a>
       </article>
       <article class="social-card" style="border-top-color:#1F4B99;">
         <div class="social-card-top"><h3>Facebook Messenger</h3><span class="status-fase2">PUENTE · API FASE 3C</span></div>
         <p>Conecta directo con Messenger (<code>m.me</code>) y tu bandeja unificada de <strong>Meta Business Suite</strong> (IG + FB juntos sin costo).</p>
-        <a class="btn btn-outline btn-sm" href="${esc(soc.metaInboxUrl || "https://business.facebook.com/latest/inbox/all")}" target="_blank" rel="noopener">Meta Business Suite ↗</a>
+        <a class="btn btn-outline btn-sm" href="${esc(safeHttpUrl(soc.metaInboxUrl, "https://business.facebook.com/latest/inbox/all"))}" target="_blank" rel="noopener">Meta Business Suite ↗</a>
       </article>
       <article class="social-card" style="border-top-color:var(--brass);">
         <div class="social-card-top"><h3>Web &amp; Webhook Nube</h3><span class="status-fase2">FASE 2B FIREBASE</span></div>
         <p>Tu página en GitHub Pages ya tiene enlaces hacia WhatsApp. En <strong>Fase 2B</strong> (Firebase Cloud Functions gratuito inicial) activaremos un webhook HTTPS para capturar leads automático desde Meta/Web.</p>
-        <a class="btn btn-outline btn-sm" href="${esc(site)}" target="_blank" rel="noopener">Ver Sitio Web ↗</a>
+        <a class="btn btn-outline btn-sm" href="${esc(safeHttpUrl(site, "https://mercadonajare-web.github.io/solficad/"))}" target="_blank" rel="noopener">Ver Sitio Web ↗</a>
       </article>
     </div>
 
@@ -2476,12 +2505,29 @@ function renderSocialConnectPane() {
     };
   });
   $("saveSocialConfigBtn").onclick = () => {
+    const rawIg = $("socIgUrl").value.trim();
+    const rawFb = $("socFbUrl").value.trim();
+    const rawMeta = $("socMetaInboxUrl").value.trim();
+    const rawHook = $("socWebhookUrl").value.trim();
+    const checks = [
+      ["Instagram", rawIg],
+      ["Facebook", rawFb],
+      ["Meta Inbox", rawMeta],
+      ["Webhook", rawHook]
+    ];
+    for (const [label, val] of checks) {
+      if (val && !safeHttpUrl(val)) {
+        $("socFeedback").textContent = `⚠ URL de ${label} inválida: debe iniciar con https://`;
+        toast(`URL de ${label} bloqueada por seguridad.`);
+        return;
+      }
+    }
     state.settings.social = {
       ...(state.settings.social || {}),
-      igUrl: $("socIgUrl").value.trim(),
-      fbUrl: $("socFbUrl").value.trim(),
-      metaInboxUrl: $("socMetaInboxUrl").value.trim() || "https://business.facebook.com/latest/inbox/all",
-      webhookUrl: $("socWebhookUrl").value.trim()
+      igUrl: safeHttpUrl(rawIg, "https://www.instagram.com/solficad/"),
+      fbUrl: safeHttpUrl(rawFb, "https://www.facebook.com/solficad/"),
+      metaInboxUrl: safeHttpUrl(rawMeta, "https://business.facebook.com/latest/inbox/all"),
+      webhookUrl: rawHook ? safeHttpUrl(rawHook) : ""
     };
     persist();
     $("socFeedback").textContent = "✓ Enlaces guardados.";
@@ -2644,14 +2690,30 @@ $("authForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const errEl = $("authError");
   const btn = $("authSubmitBtn");
+  const now = Date.now();
+  if (now < authLockUntilMs) {
+    const secs = Math.ceil((authLockUntilMs - now) / 1000);
+    errEl.textContent = `Demasiados intentos fallidos. Espera ${secs}s antes de reintentar.`;
+    errEl.classList.remove("is-hidden");
+    return;
+  }
   errEl.classList.add("is-hidden");
   btn.disabled = true;
   btn.textContent = "Entrando...";
   try {
     await signInPartner($("authEmail").value, $("authPassword").value);
+    authFailCount = 0;
+    authLockUntilMs = 0;
     $("authPassword").value = "";
   } catch (err) {
-    errEl.textContent = err?.message || "No se pudo iniciar sesión.";
+    authFailCount += 1;
+    let extra = "";
+    if (authFailCount >= 5) {
+      const waitSec = authFailCount === 5 ? 15 : authFailCount === 6 ? 30 : 60;
+      authLockUntilMs = Date.now() + waitSec * 1000;
+      extra = ` (Pausa de seguridad: ${waitSec}s.)`;
+    }
+    errEl.textContent = (err?.message || "No se pudo iniciar sesión.") + extra;
     errEl.classList.remove("is-hidden");
   } finally {
     btn.disabled = false;
@@ -2666,7 +2728,16 @@ $("authBypassLocalBtn")?.addEventListener("click", () => {
 
 $("cloudSignOutBtn")?.addEventListener("click", async () => {
   await signOutPartner();
-  toast("Sesión cerrada.");
+  if (!store.diskConnected) {
+    store.clearLocalCache();
+    state = getCleanEmptyState();
+    renderHoy();
+    renderQuoteHistory();
+    refreshBadgesAndGoal();
+    toast("Sesión cerrada y caché local limpiada.");
+  } else {
+    toast("Sesión cerrada.");
+  }
   refreshCloudSettingsUI();
 });
 
@@ -2814,12 +2885,19 @@ $("exportBackupBtn")?.addEventListener("click", () => {
 $("importBackupInput")?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
+  if (file.size > MAX_BACKUP_BYTES) {
+    e.target.value = "";
+    toast("El archivo JSON excede el límite permitido (5 MB).");
+    return;
+  }
   const r = new FileReader();
   r.onload = () => {
     try {
-      const p = JSON.parse(String(r.result));
-      if (!p || !Array.isArray(p.clients)) throw new Error();
-      state = store.hydrate(p);
+      const parsed = stripDangerousKeys(JSON.parse(String(r.result)));
+      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.clients) || !Array.isArray(parsed.prospects)) {
+        throw new Error("schema");
+      }
+      state = store.hydrate(parsed);
       persist();
       if ($("qFolio")) $("qFolio").value = store.formatFolio(state.nextSeq || 1);
       renderQuoteHistory();
@@ -2827,7 +2905,7 @@ $("importBackupInput")?.addEventListener("change", (e) => {
       switchView(activeView);
       toast("Respaldo restaurado y validado.");
     } catch {
-      toast("Archivo JSON inválido.");
+      toast("Archivo JSON inválido o esquema no compatible.");
     } finally {
       e.target.value = "";
     }
