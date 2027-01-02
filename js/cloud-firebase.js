@@ -18,9 +18,21 @@ let unsubWorkspace = null;
 let unsubLeads = null;
 let unsubAuth = null;
 let activeUser = null;
+let activeMemberProfile = null;
 let cloudSaveTimer = null;
 let saveErrorHandler = null;
 let lastLocalSavedAtMs = 0;
+
+function resolveDefaultProfile(email) {
+  const norm = String(email || "").toLowerCase().trim();
+  if (norm === "solficad@gmail.com") {
+    return { email: norm, name: "Luis Manuel", role: "partner" };
+  }
+  if (norm === "mercadonajare@gmail.com") {
+    return { email: norm, name: "Emmanuel", role: "owner" };
+  }
+  return { email: norm, name: "", role: "comercial" };
+}
 
 async function loadFirebaseSdk() {
   if (!sdkPromise) {
@@ -64,8 +76,12 @@ export function getCloudUserEmail() {
   return activeUser?.email || "";
 }
 
+export function getCloudUserProfile() {
+  return activeMemberProfile;
+}
+
 export async function initFirebaseCloud(config, callbacks = {}) {
-  const { onUser, onWorkspaceUpdate, onWorkspaceMissing, onIncomingLead, onError, onSaveError } = callbacks;
+  const { onUser, onProfile, onWorkspaceUpdate, onWorkspaceMissing, onIncomingLead, onError, onSaveError } = callbacks;
   if (!config) return false;
   saveErrorHandler = typeof onSaveError === "function" ? onSaveError : null;
 
@@ -96,8 +112,31 @@ export async function initFirebaseCloud(config, callbacks = {}) {
   unsubAuth = authMod.onAuthStateChanged(authInstance, (user) => {
     detachListeners();
     activeUser = user || null;
+    if (!user) {
+      activeMemberProfile = null;
+      if (typeof onProfile === "function") onProfile(null);
+      if (typeof onUser === "function") onUser(null);
+      return;
+    }
+    activeMemberProfile = resolveDefaultProfile(user.email || "");
     if (typeof onUser === "function") onUser(activeUser);
-    if (!user) return;
+
+    // Leer nombre y rol reales desde solficad_members/{uid} sin bloquear el arranque
+    fsMod.getDoc(fsMod.doc(dbInstance, "solficad_members", user.uid))
+      .then((snap) => {
+        if (!activeUser || activeUser.uid !== user.uid) return;
+        if (snap.exists()) {
+          const d = snap.data() || {};
+          if (typeof d.name === "string" && d.name.trim()) {
+            activeMemberProfile.name = d.name.trim().slice(0, 80);
+          }
+          if (typeof d.role === "string" && d.role.trim()) {
+            activeMemberProfile.role = d.role.trim().toLowerCase().slice(0, 40);
+          }
+        }
+        if (typeof onProfile === "function") onProfile(activeMemberProfile);
+      })
+      .catch(() => {});
 
     // 1. Suscripción en vivo al workspace compartido "main"
     // La cola incoming_leads se inicia DESPUÉS del primer snapshot de workspace
@@ -173,6 +212,7 @@ export async function signInPartner(email, password) {
 export async function signOutPartner() {
   detachListeners();
   activeUser = null;
+  activeMemberProfile = null;
   if (!authInstance) return;
   const { authMod } = await loadFirebaseSdk();
   await authMod.signOut(authInstance);
