@@ -626,9 +626,11 @@ export function initCopilot(ctx = {}) {
     if (titleEl) titleEl.textContent = "Asistente SOLFICAD";
     if (subEl) {
       if (isLuisUser(email, profile)) {
-        subEl.textContent = "Modo Dirección · Luis Manuel";
+        subEl.textContent = "Modo Dirección · Luis Manuel Mercado";
       } else if (isEmmanuelUser(email, profile)) {
-        subEl.textContent = "Guía interna · Costo $0";
+        subEl.textContent = "Modo Socio Operativo · Emmanuel Mercado";
+      } else if (profile?.name === "Mayra") {
+        subEl.textContent = "Modo Comercial · Mayra Mercado";
       } else {
         subEl.textContent = profile?.name ? `Modo Comercial · ${profile.name}` : "Modo Comercial · Prospección";
       }
