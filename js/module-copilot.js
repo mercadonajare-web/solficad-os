@@ -98,12 +98,64 @@ const TOUR_STEPS = {
   }
 };
 
-function isLuisUser(email) {
-  return String(email || "").toLowerCase().includes("solficad");
+const COMMERCIAL_TOUR_STEPS = {
+  1: {
+    title: "Parada 1 de 3 · Prospección (Lote 01)",
+    body: [
+      "Aquí están las empresas listas para contactar:",
+      "• Abre <b>Prospección</b> y elige una empresa del <b>Lote 01</b> que tenga teléfono o correo.",
+      "• Pulsa <b>WhatsApp</b> o <b>Correo</b> para mandar un mensaje personalizado 1 a 1 (sale firmado con tu nombre).",
+      "• En cuanto envíes el mensaje, márcalo como <b>Contactado</b> para que Emmanuel y Luis Manuel lo vean en vivo."
+    ].join("<br/>"),
+    actions: [
+      { label: "🔎 Ir a Prospección", action: "prospeccion", primary: true },
+      { label: "Siguiente parada (2/3) →", action: "tour_comercial:2" }
+    ]
+  },
+  2: {
+    title: "Parada 2 de 3 · CRM Ventas y Guión de Llamada",
+    body: [
+      "Cuando una empresa te responda con interés:",
+      "• Pásala al <b>CRM Ventas</b> para darle seguimiento y anotar todo lo que te dijeron.",
+      "• Usa <b>Call Coach</b> durante la llamada para responder objeciones sin bajar precios.",
+      "• El objetivo es agendar una llamada o visita de <b>15 min</b> con <b>Luis Manuel y Emmanuel</b>."
+    ].join("<br/>"),
+    actions: [
+      { label: "🎯 Ir a CRM Ventas", action: "crm", primary: true },
+      { label: "Abrir Call Coach", action: "modal:callcoach" },
+      { label: "Siguiente parada (3/3) →", action: "tour_comercial:3" }
+    ]
+  },
+  3: {
+    title: "Parada 3 de 3 · Bandeja y Calendario en Vivo",
+    body: [
+      "Para que no se enfríe ningún lead:",
+      "• Revisa la <b>Bandeja</b> para atender mensajes entrantes de la web, Instagram o Facebook.",
+      "• Agenda cada diagnóstico o recordatorio en el <b>Calendario</b>; todo se sincroniza al instante en la nube.",
+      "• En celular puedes abrir el <b>menú lateral completo (☰)</b> arriba a la izquierda o abajo en <b>Menú</b>."
+    ].join("<br/>"),
+    actions: [
+      { label: "💬 Ir a Bandeja", action: "bandeja", primary: true },
+      { label: "📅 Ir a Calendario", action: "calendario" },
+      { label: "Ver resumen en vivo", action: "ask:hoy" }
+    ]
+  }
+};
+
+function isLuisUser(email, profile) {
+  const role = String(profile?.role || "").toLowerCase();
+  const normEmail = String(email || "").toLowerCase().trim();
+  return role === "partner" || normEmail === "solficad@gmail.com";
 }
 
-function buildWelcomeHtml(email) {
-  if (isLuisUser(email)) {
+function isEmmanuelUser(email, profile) {
+  const role = String(profile?.role || "").toLowerCase();
+  const normEmail = String(email || "").toLowerCase().trim();
+  return role === "owner" || !normEmail || normEmail === "mercadonajare@gmail.com";
+}
+
+function buildWelcomeHtml(email, profile) {
+  if (isLuisUser(email, profile)) {
     return {
       title: "Hola, Luis Manuel 👋",
       html: [
@@ -117,16 +169,31 @@ function buildWelcomeHtml(email) {
       ]
     };
   }
+  if (isEmmanuelUser(email, profile)) {
+    return {
+      title: "Hola, Emmanuel 👋",
+      html: [
+        "Soy el <strong>Asistente de SOLFICAD OS</strong> (100% privado, sin costo). Pregúntame cómo usar cualquier módulo, consulta tu resumen real o pídemelo y te llevo directo.",
+        "También puedo guiarte paso a paso para darle acceso a <b>Luis Manuel</b> o hacer un recorrido rápido para cuando él entre."
+      ].join("<br/><br/>"),
+      actions: [
+        { label: "⚡ ¿Qué sigue hoy?", action: "ask:hoy", primary: true },
+        { label: "🧭 Tour para Luis Manuel", action: "tour:1" },
+        { label: "👥 Agregar a mi papá", action: "ask:papa" }
+      ]
+    };
+  }
+  const displayName = String(profile?.name || "").trim();
   return {
-    title: "Hola, Emmanuel 👋",
+    title: displayName ? `Hola, ${displayName} 👋` : "Hola, bienvenida al equipo SOLFICAD 👋",
     html: [
-      "Soy el <strong>Asistente de SOLFICAD OS</strong> (100% privado, sin costo). Pregúntame cómo usar cualquier módulo, consulta tu resumen real o pídemelo y te llevo directo.",
-      "También puedo guiarte paso a paso para darle acceso a <b>Luis Manuel</b> o hacer un recorrido rápido para cuando él entre."
+      "Soy el <strong>Asistente de SOLFICAD OS</strong>. Desde aquí puedes contactar prospectos del <b>Lote 01</b> por WhatsApp o correo, pasar interesados al <b>CRM Ventas</b> y agendar llamadas de diagnóstico de 15 min con <b>Luis Manuel y Emmanuel</b>.",
+      "Todo se sincroniza en tiempo real. Pulsa el recorrido rápido para empezar."
     ].join("<br/><br/>"),
     actions: [
-      { label: "⚡ ¿Qué sigue hoy?", action: "ask:hoy", primary: true },
-      { label: "🧭 Tour para Luis Manuel", action: "tour:1" },
-      { label: "👥 Agregar a mi papá", action: "ask:papa" }
+      { label: "🧭 Tour de Prospección (3 pasos)", action: "tour_comercial:1", primary: true },
+      { label: "🔎 Ir a Prospección", action: "prospeccion" },
+      { label: "🎯 Ir a CRM Ventas", action: "crm" }
     ]
   };
 }
@@ -554,9 +621,18 @@ export function initCopilot(ctx = {}) {
 
   function renderWelcome() {
     const email = typeof ctx.getUserEmail === "function" ? ctx.getUserEmail() : "";
-    const w = buildWelcomeHtml(email);
+    const profile = typeof ctx.getUserProfile === "function" ? ctx.getUserProfile() : null;
+    const w = buildWelcomeHtml(email, profile);
     if (titleEl) titleEl.textContent = "Asistente SOLFICAD";
-    if (subEl) subEl.textContent = isLuisUser(email) ? "Modo Dirección · Luis Manuel" : "Guía interna · Costo $0";
+    if (subEl) {
+      if (isLuisUser(email, profile)) {
+        subEl.textContent = "Modo Dirección · Luis Manuel";
+      } else if (isEmmanuelUser(email, profile)) {
+        subEl.textContent = "Guía interna · Costo $0";
+      } else {
+        subEl.textContent = profile?.name ? `Modo Comercial · ${profile.name}` : "Modo Comercial · Prospección";
+      }
+    }
     msgsEl.innerHTML = "";
     appendMessage("bot", `<strong>${esc(w.title)}</strong><br/>${w.html}`, w.actions);
   }
@@ -602,6 +678,14 @@ export function initCopilot(ctx = {}) {
     if (!btn) return;
     const action = btn.getAttribute("data-cp-action") || "";
     if (!action) return;
+
+    if (action.startsWith("tour_comercial:")) {
+      const stepNum = Number(action.split(":")[1]) || 1;
+      const step = COMMERCIAL_TOUR_STEPS[stepNum] || COMMERCIAL_TOUR_STEPS[1];
+      hasUserMessages = true;
+      appendMessage("bot", `<strong>${esc(step.title)}</strong><br/>${step.body}`, step.actions);
+      return;
+    }
 
     if (action.startsWith("tour:")) {
       const stepNum = Number(action.split(":")[1]) || 1;
