@@ -112,21 +112,42 @@ export const PRE_PROSPECT_STATUSES = [
   { id: "no_contactar", label: "No contactar" }
 ];
 
+function senderIntro(sender, variant = "soy") {
+  const role = String(sender?.role || "").toLowerCase();
+  const name = String(sender?.name || "").trim();
+  if (!sender || role === "owner" || name === "Emmanuel") {
+    return variant === "escribe"
+      ? "Te escribe Emmanuel Mercado de SOLFICAD"
+      : "Soy Emmanuel Mercado de SOLFICAD";
+  }
+  if (role === "partner" || name === "Luis Manuel") {
+    return variant === "escribe"
+      ? "Te escribe Luis Manuel Mercado de SOLFICAD"
+      : "Soy Luis Manuel Mercado de SOLFICAD";
+  }
+  if (name) {
+    return variant === "escribe"
+      ? `Te escribe ${name} del equipo de SOLFICAD`
+      : `Soy ${name} del equipo de SOLFICAD`;
+  }
+  return "Te escribimos del equipo de SOLFICAD";
+}
+
 export const PROSPECT_SCRIPTS = [
   {
     id: "enfoque_dia10",
     label: "Enfoque Pre-Cierre Día 10",
-    build: (x) => `Hola, buen día. Soy Emmanuel Mercado de SOLFICAD (despacho contable en Guadalajara y Zapopan desde 1988). Vi el perfil de ${x.empresa} (${x.giro || "su giro"} en ${x.municipio || "GDL/Zapopan"}) y quería presentarte un punto breve: entregamos una hoja de Pre-Cierre el Día 10 para que nunca les sorprendan los impuestos el 17. Si les sirve conocer cómo trabajamos, con gusto lo vemos en 10 minutos; si no es momento, solo avísame y no te vuelvo a molestar.`
+    build: (x, sender) => `Hola, buen día. ${senderIntro(sender, "soy")} (despacho contable en Guadalajara y Zapopan desde 1988). Vi el perfil de ${x.empresa} (${x.giro || "su giro"} en ${x.municipio || "GDL/Zapopan"}) y quería presentarte un punto breve: entregamos una hoja de Pre-Cierre el Día 10 para que nunca les sorprendan los impuestos el 17. Si les sirve conocer cómo trabajamos, con gusto lo vemos en 10 minutos; si no es momento, solo avísame y no te vuelvo a molestar.`
   },
   {
     id: "enfoque_orden",
     label: "Enfoque Orden Integral",
-    build: (x) => `Hola, buen día. Te escribe Emmanuel Mercado de SOLFICAD. Apoyamos a PyMEs de ${x.municipio || "Guadalajara y Zapopan"} como ${x.empresa} a integrar SAT, contabilidad en CONTPAQi Multi RFC, nómina y control administrativo con un solo equipo y trato directo. ¿Actualmente cuentan con despacho fijo o les haría sentido comparar en una llamada breve? Si prefieres no recibir mensajes, indícamelo con confianza.`
+    build: (x, sender) => `Hola, buen día. ${senderIntro(sender, "escribe")}. Apoyamos a PyMEs de ${x.municipio || "Guadalajara y Zapopan"} como ${x.empresa} a integrar SAT, contabilidad en CONTPAQi Multi RFC, nómina y control administrativo con un solo equipo y trato directo. ¿Actualmente cuentan con despacho fijo o les haría sentido comparar en una llamada breve? Si prefieres no recibir mensajes, indícamelo con confianza.`
   },
   {
     id: "enfoque_nomina",
     label: "Enfoque Nómina e ISN Jalisco",
-    build: (x) => `Hola, buen día. Soy Emmanuel Mercado de SOLFICAD. Para empresas del tamaño de ${x.empresa}${x.estrato ? ` (${x.estrato})` : ""}, el cierre de nómina, IMSS e ISN Jalisco del día 12 suele consumir mucho tiempo administrativo. Nosotros nos encargamos del ciclo completo con pre-cierre el día 10. ¿Con quién podría compartirles una ficha de una página sin compromiso?`
+    build: (x, sender) => `Hola, buen día. ${senderIntro(sender, "soy")}. Para empresas del tamaño de ${x.empresa}${x.estrato ? ` (${x.estrato})` : ""}, el cierre de nómina, IMSS e ISN Jalisco del día 12 suele consumir mucho tiempo administrativo. Nosotros nos encargamos del ciclo completo con pre-cierre el día 10. ¿Con quién podría compartirles una ficha de una página sin compromiso?`
   }
 ];
 
@@ -134,12 +155,24 @@ export const QUICK_REPLIES = [
   {
     key: "/frio_gdl",
     label: "Prospección GDL",
-    build: (p) => `Hola ${p?.contacto || ""}, mucho gusto. Soy Emmanuel Mercado de *SOLFICAD* (despacho contable y fiscal en Guadalajara y Zapopan desde 1988). Vi el perfil de *${p?.empresa || "tu negocio"}* y quería compartirte una idea rápida: entregamos *Pre-Cierre el Día 10* para que nunca te sorprendan los impuestos el 17. ¿Te haría sentido que lo revisemos en 5 min?`
+    build: (p, sender) => `Hola ${p?.contacto || ""}, mucho gusto. ${senderIntro(sender, "soy").replace("SOLFICAD", "*SOLFICAD*")} (despacho contable y fiscal en Guadalajara y Zapopan desde 1988). Vi el perfil de *${p?.empresa || "tu negocio"}* y quería compartirte una idea rápida: entregamos *Pre-Cierre el Día 10* para que nunca te sorprendan los impuestos el 17. ¿Te haría sentido que lo revisemos en 5 min?`
   },
   {
     key: "/hola",
     label: "Bienvenida",
-    build: (p) => `Hola ${p?.contacto || ""}, gracias por escribir a SOLFICAD. Soy Emmanuel Mercado, socio operativo del despacho. Con gusto te apoyo; cuéntame brevemente en qué etapa está ${p?.empresa || "tu empresa"} para orientarte bien.`
+    build: (p, sender) => {
+      const role = String(sender?.role || "").toLowerCase();
+      const name = String(sender?.name || "").trim();
+      const isOwner = !sender || role === "owner" || name === "Emmanuel";
+      const intro = isOwner
+        ? "Soy Emmanuel Mercado, socio operativo del despacho."
+        : role === "partner" || name === "Luis Manuel"
+          ? "Soy Luis Manuel Mercado, de la dirección contable y fiscal."
+          : name
+            ? `Soy ${name} del equipo de SOLFICAD.`
+            : "Te atendemos del equipo de SOLFICAD.";
+      return `Hola ${p?.contacto || ""}, gracias por escribir a SOLFICAD. ${intro} Con gusto te apoyo; cuéntame brevemente en qué etapa está ${p?.empresa || "tu empresa"} para orientarte bien.`;
+    }
   },
   {
     key: "/filtro",
