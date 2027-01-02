@@ -1790,3 +1790,5 @@ label + label { margin-top: 7px; }
   .copilot-fab { bottom: 74px; right: 14px; padding: 9px 13px; font-size: 0.79rem; }
   .copilot-panel { bottom: 72px; right: 10px; left: 10px; width: auto; max-height: 70vh; }
 }
+
+.grecaptcha-badge { bottom: 76px !important; z-index: 40 !important; }
