@@ -26,7 +26,7 @@ import {
   freshClientTasks,
   freshDossier,
   getCleanEmptyState
-} from "./store.js?v=320";
+} from "./store.js?v=321";
 
 import {
   executeRobots,
@@ -35,26 +35,26 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=320";
+} from "./modules-enterprise.js?v=321";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=320";
-import { initCopilot } from "./module-copilot.js?v=320";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=320";
-import { openCallCoachModal } from "./module-call-coach.js?v=320";
+import { renderProspeccionView } from "./module-prospeccion.js?v=321";
+import { initCopilot } from "./module-copilot.js?v=321";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=321";
+import { openCallCoachModal } from "./module-call-coach.js?v=321";
 import {
   IMSS_ISN_OPTIONS,
   CARPETA_OPTIONS,
   computeExecMetrics,
   buildExecReportSummaryText,
   printExecutiveReportPDF
-} from "./module-exec-report.js?v=320";
+} from "./module-exec-report.js?v=321";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=320";
+} from "./firebase-config.js?v=321";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -67,7 +67,7 @@ import {
   isCloudSignedIn,
   getCloudUserEmail,
   getCloudUserProfile
-} from "./cloud-firebase.js?v=320";
+} from "./cloud-firebase.js?v=321";
 
 let state = store.load();
 let activeView = "hoy";
@@ -905,14 +905,12 @@ function refreshBadgesAndGoal() {
   const fcb = $("feedCountBadge");
   if (fcb) fcb.textContent = String((state.activityFeed || []).length);
 
-  const rev = state.clients.filter(isActiveClient).reduce((s, c) => s + (Number(c.iguala) || 0), 0);
-  const emmPct = Number(state.settings.emmanuelShare ?? 30) / 100;
-  const emm = Math.round(rev * emmPct);
-  const goal = Number(state.settings.emmanuelGoal || 6000);
-  const pct = goal > 0 ? Math.min(100, Math.round((emm / goal) * 100)) : 0;
-  if ($("sideGoalPct")) $("sideGoalPct").textContent = `${pct}%`;
-  if ($("sideGoalFill")) $("sideGoalFill").style.width = `${pct}%`;
-  if ($("sideGoalText")) $("sideGoalText").textContent = `${mxn(emm)} / ${mxn(goal)} MXN`;
+  const activeClis = (state.clients || []).filter(isActiveClient);
+  const d10Done = activeClis.filter((c) => (c.matrix || {}).precierre === "listo").length;
+  const d10Pct = activeClis.length ? Math.round((d10Done / activeClis.length) * 100) : 0;
+  if ($("sideGoalPct")) $("sideGoalPct").textContent = `${d10Pct}%`;
+  if ($("sideGoalFill")) $("sideGoalFill").style.width = `${d10Pct}%`;
+  if ($("sideGoalText")) $("sideGoalText").textContent = `${d10Done} de ${activeClis.length} clientes listos`;
 }
 
 /* ==========================================================================
@@ -2790,7 +2788,6 @@ function renderInbox() {
 function loadSettingsUI() {
   $("setPapa").value = state.settings.papaShare ?? 70;
   $("setEmmanuel").value = state.settings.emmanuelShare ?? 30;
-  $("setGoal").value = state.settings.emmanuelGoal ?? 6000;
   refreshCloudSettingsUI();
 }
 
@@ -3059,10 +3056,8 @@ async function bootFirebaseIfConfigured() {
 $("saveSettingsBtn")?.addEventListener("click", () => {
   const papaRaw = Number($("setPapa").value);
   const emmRaw = Number($("setEmmanuel").value);
-  const goalRaw = Number($("setGoal").value);
   const papa = Number.isFinite(papaRaw) ? papaRaw : 70;
   const emm = Number.isFinite(emmRaw) ? emmRaw : 30;
-  const goal = Number.isFinite(goalRaw) && goalRaw >= 0 ? goalRaw : 6000;
   if (papa < 0 || emm < 0 || Math.round(papa + emm) !== 100) {
     $("setFeedback").textContent = `⚠ Los porcentajes deben sumar 100% (actual: ${papa + emm}%).`;
     toast("Ajusta los porcentajes para que sumen 100%.");
@@ -3070,7 +3065,6 @@ $("saveSettingsBtn")?.addEventListener("click", () => {
   }
   state.settings.papaShare = papa;
   state.settings.emmanuelShare = emm;
-  state.settings.emmanuelGoal = goal;
   persist();
   if (activeView === "hoy") renderHoy();
   if (activeView === "analitica") renderAnalyticsView(getEnterpriseCtx());
