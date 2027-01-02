@@ -1053,7 +1053,10 @@ class LocalStoreAdapter {
     try {
       const res = await fetch("/api/state", {
         method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Solficad-Local": "1"
+        },
         body: JSON.stringify(state)
       });
       return res.ok;
@@ -1065,13 +1068,19 @@ class LocalStoreAdapter {
   async initDiskSync(onLoaded) {
     if (!["127.0.0.1", "localhost"].includes(location.hostname)) return false;
     try {
-      const infoRes = await fetch("/api/info", { cache: "no-store" });
+      const infoRes = await fetch("/api/info", {
+        cache: "no-store",
+        headers: { "X-Solficad-Local": "1" }
+      });
       if (!infoRes.ok) return false;
       const info = await infoRes.json();
       if (!info || info.app !== "solficad-os") return false;
       this.diskConnected = true;
 
-      const stRes = await fetch("/api/state", { cache: "no-store" });
+      const stRes = await fetch("/api/state", {
+        cache: "no-store",
+        headers: { "X-Solficad-Local": "1" }
+      });
       if (stRes.status === 200) {
         const parsed = await stRes.json();
         if (parsed && Array.isArray(parsed.clients) && Array.isArray(parsed.prospects)) {
@@ -1090,6 +1099,14 @@ class LocalStoreAdapter {
     } catch {
       return false;
     }
+  }
+
+  clearLocalCache() {
+    try {
+      localStorage.removeItem(DB_KEY);
+      localStorage.removeItem(V2_KEY);
+      localStorage.removeItem(LEGACY_KEY);
+    } catch {}
   }
 
   hydrate(parsed) {
