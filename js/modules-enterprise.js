@@ -3,7 +3,7 @@
    (Robots de Automatización · Tareas + Cronómetro · Calendario Fiscal · BI)
    ========================================================================== */
 
-import { TASK_STATUSES, ROBOT_TRIGGERS, ROBOT_ACTIONS, STAGES } from "./store.js?v=320";
+import { TASK_STATUSES, ROBOT_TRIGGERS, ROBOT_ACTIONS, STAGES, MATRIX_COLS } from "./store.js?v=321";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n, d = 0) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: d, maximumFractionDigits: d });
@@ -534,42 +534,149 @@ export function renderRobotsView(ctx) {
 }
 
 /* ==========================================================================
-   5. ANALÍTICA BI (Embudo · Orígenes · Rentabilidad/Hora · Meta 70/30)
+   5. ANALÍTICA BI — SCORECARD EJECUTIVO DE DESPACHO CONTABLE (CAS · MÉXICO)
+   (MRR · ARPC · Cobranza ECR · Salud 32-D · Día 10 / SAT · EHR · Retención ·
+    Concentración de Cartera · Cuellos de Botella · Carga · Embudo y Canales)
    ========================================================================== */
+function daysUntil(isoDate) {
+  if (!isoDate) return null;
+  const target = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(target.getTime())) return null;
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  return Math.round((target - now) / 86400000);
+}
+
 export function renderAnalyticsView(ctx) {
   const { state, timer } = ctx;
   const mount = document.getElementById("analyticsMount");
   if (!mount) return;
 
-  const clients = (state.clients || []).filter(isActiveClient);
+  const allClients = state.clients || [];
+  const clients = allClients.filter(isActiveClient);
+  const inactiveClients = allClients.length - clients.length;
   const prospects = state.prospects || [];
+  const preList = state.preProspects || [];
   const tasks = state.tasks || [];
 
-  const rev = clients.reduce((s, c) => s + (Number(c.iguala) || 0), 0);
-  const papaPct = Number(state.settings?.papaShare ?? 70) / 100;
-  const emmPct = Number(state.settings?.emmanuelShare ?? 30) / 100;
-  const emmAmount = Math.round(rev * emmPct);
-  const goal = Number(state.settings?.emmanuelGoal || 6000);
-  const goalPct = goal > 0 ? Math.min(100, Math.round((emmAmount / goal) * 100)) : 0;
-  const gapMxn = Math.max(0, goal - emmAmount);
-  const newBillingNeeded = emmPct > 0 ? Math.ceil(gapMxn / emmPct) : 0;
-  const clientsNeeded = Math.ceil(newBillingNeeded / 5000);
+  // 1. MRR, ARR, ARPC y Concentración de Cartera
+  const mrr = clients.reduce((s, c) => s + (Number(c.iguala) || 0), 0);
+  const arr = mrr * 12;
+  const arpc = clients.length > 0 ? Math.round(mrr / clients.length) : 0;
+  const sortedByFee = [...clients].sort((a, b) => (Number(b.iguala) || 0) - (Number(a.iguala) || 0));
+  const topClient = sortedByFee[0] || null;
+  const topClientPct = mrr > 0 && topClient ? Math.round(((Number(topClient.iguala) || 0) / mrr) * 100) : 0;
 
-  // Panel 1: Embudo CRM (6 etapas + tasa de cierre y perdidos)
+  // Distribución por etapa
+  const stageMix = { e1: 0, e2: 0, e3: 0 };
+  clients.forEach((c) => {
+    const et = String(c.etapa || "");
+    if (et.includes("03") || Number(c.iguala) >= 7500) stageMix.e3 += 1;
+    else if (et.includes("02") || Number(c.iguala) >= 4000) stageMix.e2 += 1;
+    else stageMix.e1 += 1;
+  });
+
+  // 2. Efectividad de Cobranza Mensual (ECR)
+  const collectedMrr = clients
+    .filter((c) => (c.matrix || {}).cobro === "listo")
+    .reduce((s, c) => s + (Number(c.iguala) || 0), 0);
+  const pendingMrr = Math.max(0, mrr - collectedMrr);
+  const ecrPct = mrr > 0 ? Math.round((collectedMrr / mrr) * 100) : 0;
+  const ecrTone = clients.length === 0 ? "" : ecrPct >= 95 ? "kpi-sage" : ecrPct >= 75 ? "kpi-brass" : "kpi-warn";
+
+  // 3. Salud Fiscal (Opinión 32-D, Buzón, e.firma/CSD > 60 días) y Puntualidad SAT
+  const ok32dCount = clients.filter((c) => String(c.opinion32d || "").toLowerCase().includes("positiv")).length;
+  const ok32dPct = clients.length > 0 ? Math.round((ok32dCount / clients.length) * 100) : 0;
+  const buzonOkCount = clients.filter((c) => {
+    const bz = String(c.buzonStatus || "").toLowerCase();
+    return bz.includes("corriente") || bz.includes("ok") || bz.includes("sin novedad") || bz.includes("verificado");
+  }).length;
+  const buzonOkPct = clients.length > 0 ? Math.round((buzonOkCount / clients.length) * 100) : 0;
+
+  let certExpiringAlerts = 0;
+  const certOkCount = clients.filter((c) => {
+    const ef = daysUntil(c.efirmaExp);
+    const csd = daysUntil(c.csdExp);
+    const badEf = ef !== null && ef <= 60;
+    const badCsd = csd !== null && csd <= 60;
+    if (badEf || badCsd) certExpiringAlerts += 1;
+    return !badEf && !badCsd;
+  }).length;
+  const certOkPct = clients.length > 0 ? Math.round((certOkCount / clients.length) * 100) : 0;
+  const satAlertsCount = (clients.length - ok32dCount) + certExpiringAlerts;
+
+  const d10Done = clients.filter((c) => (c.matrix || {}).precierre === "listo").length;
+  const d10Pct = clients.length > 0 ? Math.round((d10Done / clients.length) * 100) : 0;
+  const sat15Done = clients.filter((c) => (c.matrix || {}).sat_acuses === "listo").length;
+  const sat15Pct = clients.length > 0 ? Math.round((sat15Done / clients.length) * 100) : 0;
+
+  // 4. Eficiencia Operativa (Matriz 7 pasos + Cuellos de botella + Carga por persona)
+  const stepStats = MATRIX_COLS.map((col) => {
+    const listo = clients.filter((c) => (c.matrix || {})[col.key] === "listo").length;
+    const cliente = clients.filter((c) => (c.matrix || {})[col.key] === "cliente").length;
+    const rev = clients.filter((c) => (c.matrix || {})[col.key] === "revision").length;
+    const pct = clients.length > 0 ? Math.round((listo / clients.length) * 100) : 0;
+    return { ...col, listo, cliente, rev, pct };
+  });
+  const blockedClientCount = stepStats.reduce((s, x) => s + x.cliente, 0);
+  const revLMCount = stepStats.reduce((s, x) => s + x.rev, 0);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const teamLoad = ["Emmanuel", "Luis Manuel", "Mayra"].map((name) => {
+    const open = tasks.filter((t) => t.status !== "completada" && (t.assignee || "Emmanuel") === name);
+    const overdue = open.filter((t) => t.dueDate && t.dueDate < today).length;
+    return { name, open: open.length, overdue };
+  });
+
+  // 5. Rentabilidad Real por Hora (EHR) y Tiempo Promedio de Cierre por RFC (TPC)
+  const profRows = clients.map((c) => {
+    const sec = tasks
+      .filter((t) => t.linkedType === "client" && t.linkedId === c.id)
+      .reduce((s, t) => s + (Number(t.secondsLogged) || 0) + (timer.activeTaskId === t.id ? timer.sessionElapsed : 0), 0);
+    const hrs = sec / 3600;
+    const rate = hrs > 0 ? Math.round((Number(c.iguala) || 0) / hrs) : null;
+    const undervalued = rate !== null && rate < 450;
+    return { id: c.id, empresa: c.empresa, iguala: Number(c.iguala) || 0, sec, hrs, rate, undervalued };
+  }).sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+  const totalClientSec = profRows.reduce((s, r) => s + r.sec, 0);
+  const totalClientHrs = totalClientSec / 3600;
+  const globalEhr = totalClientHrs > 0 ? Math.round(mrr / totalClientHrs) : null;
+  const avgHrsPerCli = clients.length > 0 ? totalClientHrs / clients.length : 0;
+  const undervaluedCount = profRows.filter((r) => r.undervalued).length;
+  const maxRate = Math.max(800, ...profRows.map((r) => r.rate || 0));
+
+  // 6. Retención de Cartera, Embudo CRM, Pipeline Ponderado y Velocidad de Prospección
+  const totalPortfolioEver = clients.length + inactiveClients;
+  const retentionPct = totalPortfolioEver > 0 ? Math.round((clients.length / totalPortfolioEver) * 100) : 100;
+
   const funnelRows = STAGES.map((st) => {
     const items = prospects.filter((p) => p.etapa === st.id);
     const val = st.id === "Cerrado"
-      ? clients.reduce((s, c) => s + (Number(c.iguala) || 0), 0)
+      ? mrr
       : items.reduce((s, p) => s + (Number(p.igualaEst) || 0), 0);
-    return { label: st.label, count: items.length, val, prob: st.prob || 0 };
+    return { id: st.id, label: st.label, count: items.length, val, prob: st.prob || 0 };
   });
   const maxFunnel = Math.max(1, ...funnelRows.map((r) => r.count));
-  const lostCount = prospects.filter((p) => p.etapa === "Perdido").length;
+  const activeProsCount = prospects.filter((p) => !["Cerrado", "Perdido"].includes(p.etapa)).length;
+  const weightedPipeline = prospects
+    .filter((p) => !["Cerrado", "Perdido"].includes(p.etapa))
+    .reduce((s, p) => {
+      const st = STAGES.find((x) => x.id === p.etapa);
+      return s + (Number(p.igualaEst) || 0) * (st?.prob || 0);
+    }, 0);
+  const lostItems = prospects.filter((p) => p.etapa === "Perdido");
+  const lostCount = lostItems.length;
   const wonCount = prospects.filter((p) => p.etapa === "Cerrado").length;
   const decided = wonCount + lostCount;
   const winRate = decided > 0 ? Math.round((wonCount / decided) * 100) : 0;
 
-  // Panel 2: Orígenes de leads
+  // Velocidad del Lote de Prospección
+  const preContacted = preList.filter((x) => x.status === "contactado" || x.status === "en_crm").length;
+  const preToCrm = preList.filter((x) => x.status === "en_crm").length;
+  const preContactPct = preList.length > 0 ? Math.round((preContacted / preList.length) * 100) : 0;
+  const preConvPct = preContacted > 0 ? Math.round((preToCrm / preContacted) * 100) : 0;
+
+  // Canales de captación y motivos de pérdida
   const originMap = {};
   prospects.forEach((p) => {
     const k = p.origen || "Sin origen";
@@ -581,27 +688,170 @@ export function renderAnalyticsView(ctx) {
   const originRows = Object.values(originMap).sort((a, b) => b.value - a.value);
   const maxOrigin = Math.max(1, ...originRows.map((r) => r.value));
 
-  // Panel 3: Rentabilidad por hora por cliente (Iguala / Horas registradas en Tareas)
-  const profRows = clients.map((c) => {
-    const sec = tasks
-      .filter((t) => t.linkedType === "client" && t.linkedId === c.id)
-      .reduce((s, t) => s + (Number(t.secondsLogged) || 0) + (timer.activeTaskId === t.id ? timer.sessionElapsed : 0), 0);
-    const hrs = sec / 3600;
-    const rate = hrs > 0 ? Math.round((Number(c.iguala) || 0) / hrs) : null;
-    return { id: c.id, empresa: c.empresa, iguala: Number(c.iguala) || 0, sec, hrs, rate };
-  }).sort((a, b) => (b.rate || 0) - (a.rate || 0));
-  const maxRate = Math.max(500, ...profRows.map((r) => r.rate || 0));
+  const lostReasonMap = {};
+  lostItems.forEach((p) => {
+    const r = String(p.lostReason || "Sin motivo especificado");
+    lostReasonMap[r] = (lostReasonMap[r] || 0) + 1;
+  });
+  const lostReasons = Object.entries(lostReasonMap).sort((a, b) => b[1] - a[1]).slice(0, 4);
 
-  // SVG Donut para meta 70/30
+  // SVG Donut Cobranza del Mes (ECR)
   const circ = 2 * Math.PI * 44;
-  const strokeDash = `${(goalPct / 100) * circ} ${circ}`;
+  const strokeDash = `${(ecrPct / 100) * circ} ${circ}`;
 
   mount.innerHTML = `
+    <div class="bi-kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-lbl">MRR Activo (Igualas)</span>
+        <strong class="kpi-val">${mxn(mrr)}</strong>
+        <small>Ticket prom (ARPC): ${mxn(arpc)} · ARR: ${mxn(arr)}</small>
+      </div>
+      <div class="kpi-card ${ecrTone}">
+        <span class="kpi-lbl">Cobranza del Mes (ECR)</span>
+        <strong class="kpi-val">${ecrPct}%</strong>
+        <small>${mxn(collectedMrr)} cobrado · ${mxn(pendingMrr)} pend. (Ref. ≥95%)</small>
+      </div>
+      <div class="kpi-card ${clients.length === 0 ? "" : ok32dPct === 100 ? "kpi-sage" : "kpi-warn"}">
+        <span class="kpi-lbl">Salud Fiscal 32-D</span>
+        <strong class="kpi-val">${ok32dPct}%</strong>
+        <small>${ok32dCount}/${clients.length} Positiva · ${satAlertsCount} alerta(s) SAT</small>
+      </div>
+      <div class="kpi-card ${clients.length === 0 ? "" : d10Pct >= 90 ? "kpi-sage" : "kpi-brass"}">
+        <span class="kpi-lbl">Pre-Cierre Día 10</span>
+        <strong class="kpi-val">${d10Pct}%</strong>
+        <small>SAT Día 15: ${sat15Pct}% · ${blockedClientCount} bloqueado(s)</small>
+      </div>
+      <div class="kpi-card ${globalEhr === null ? "" : globalEhr >= 800 ? "kpi-sage" : globalEhr >= 450 ? "kpi-brass" : "kpi-warn"}">
+        <span class="kpi-lbl">Tarifa Efectiva (EHR)</span>
+        <strong class="kpi-val">${globalEhr !== null ? `${mxn(globalEhr)}/h` : "—"}</strong>
+        <small>${totalClientHrs.toFixed(1)}h reg. · Prom ${avgHrsPerCli.toFixed(1)}h/RFC</small>
+      </div>
+      <div class="kpi-card ${retentionPct >= 90 ? "kpi-sage" : "kpi-warn"}">
+        <span class="kpi-lbl">Retención y Pipeline</span>
+        <strong class="kpi-val">${retentionPct}%</strong>
+        <small>Pond: ${mxn(weightedPipeline)}/m · Cierre ${winRate}%</small>
+      </div>
+    </div>
+
     <div class="bi-grid">
+      <!-- Panel 1: Cobranza del Mes (ECR) y Salud de Cartera -->
+      <section class="bi-card bi-goal-card">
+        <div class="bi-head">
+          <div><span class="eyebrow">Flujo y Concentración</span><h3>Cobranza del Mes (ECR)</h3></div>
+          <span class="mono-num" style="color:var(--gold);font-size:0.74rem;">${esc(state.currentMonth || "Ciclo actual")}</span>
+        </div>
+        <div class="bi-goal-body">
+          <svg class="bi-donut" viewBox="0 0 110 110" aria-label="Efectividad de cobranza mensual">
+            <circle cx="55" cy="55" r="44" fill="none" stroke="rgba(250,247,242,0.14)" stroke-width="11"/>
+            <circle cx="55" cy="55" r="44" fill="none" stroke="#E5C675" stroke-width="11" stroke-linecap="round" stroke-dasharray="${strokeDash}" transform="rotate(-90 55 55)"/>
+            <text x="55" y="53" text-anchor="middle" fill="#FFFDF9" font-family="Cormorant Garamond, serif" font-size="24" font-weight="600">${ecrPct}%</text>
+            <text x="55" y="69" text-anchor="middle" fill="#E5C675" font-family="IBM Plex Mono, monospace" font-size="7.5">COBRADO</text>
+          </svg>
+          <div class="bi-goal-stats">
+            <div><span>Cobrado / Pendiente</span><strong>${mxn(collectedMrr)} / ${mxn(pendingMrr)}</strong></div>
+            <div><span>Retención de cartera</span><strong>${retentionPct}% (${clients.length} act. · ${inactiveClients} inact.)</strong></div>
+            <div><span>Concentración top cliente</span><strong>${topClient ? `${topClientPct}% (${esc(topClient.empresa.slice(0, 16))})` : "0%"}</strong></div>
+            <div class="bi-gap-note">
+              ${clients.length === 0
+                ? "Da de alta tu primer cliente para monitorear cobranza ECR, retención y riesgo de concentración."
+                : topClientPct > 25 && clients.length > 1
+                  ? `⚠ Riesgo de concentración: un solo cliente representa <b>${topClientPct}%</b> del MRR (ref. &lt; 25%).`
+                  : ecrPct >= 95
+                    ? "Excelente flujo: cobranza mensual en nivel élite (≥ 95%)."
+                    : `Pendiente por cobrar este mes: <b>${mxn(pendingMrr)}</b>. Marca <b>Cobro → Listo ✓</b> en la Matriz al recibir pago.`}
+            </div>
+          </div>
+        </div>
+        <div class="bi-split-row">
+          <span class="bi-split-chip">Etapa 01 · ${stageMix.e1}</span>
+          <span class="bi-split-chip">Etapa 02 · ${stageMix.e2}</span>
+          <span class="bi-split-chip">Etapa 03 · ${stageMix.e3}</span>
+        </div>
+      </section>
+
+      <!-- Panel 2: Semáforo de Cumplimiento Fiscal (SAT) -->
       <section class="bi-card">
         <div class="bi-head">
-          <div><span class="eyebrow">Conversión Comercial · 6 Etapas</span><h3>Embudo de Ventas CRM</h3></div>
-          <span class="t-count">${prospects.length - lostCount} activos · ${lostCount} perd. · Cierre ${winRate}%</span>
+          <div><span class="eyebrow">Riesgo y Compliance México</span><h3>Semáforo de Cumplimiento SAT</h3></div>
+          <span class="t-count">${satAlertsCount} alerta(s)</span>
+        </div>
+        <div class="bi-bars">
+          ${[
+            { label: "Opinión 32-D Positiva", val: ok32dCount, tot: clients.length, pct: ok32dPct, ref: "Meta 100%", tone: ok32dPct === 100 ? "bi-sage" : "bi-terra" },
+            { label: "Buzón Tributario al corriente", val: buzonOkCount, tot: clients.length, pct: buzonOkPct, ref: "Meta 100%", tone: buzonOkPct === 100 ? "bi-sage" : "bi-brass" },
+            { label: "e.firma y CSD vigentes (> 60 días)", val: certOkCount, tot: clients.length, pct: certOkPct, ref: "Prevención", tone: certOkPct === 100 ? "bi-sage" : "bi-terra" },
+            { label: "Pre-Cierre Día 10 entregado", val: d10Done, tot: clients.length, pct: d10Pct, ref: "Promesa", tone: d10Pct >= 90 ? "bi-sage" : "bi-brass" },
+            { label: "Declaraciones SAT / Acuses Día 15", val: sat15Done, tot: clients.length, pct: sat15Pct, ref: "Meta 100%", tone: sat15Pct === 100 ? "bi-sage" : "bi-tone-1" }
+          ].map((row) => `
+            <div class="bi-bar-row">
+              <div class="bi-bar-lbl"><strong>${esc(row.label)}</strong><small>${row.val}/${row.tot} · ${row.pct}% (${esc(row.ref)})</small></div>
+              <div class="bi-track"><div class="bi-fill ${row.tone}" style="width:${clients.length ? Math.max(row.val ? 8 : 0, row.pct) : 0}%"></div></div>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+
+      <!-- Panel 3: Rentabilidad Real por Hora (EHR) y Cuentas Subvaluadas -->
+      <section class="bi-card">
+        <div class="bi-head">
+          <div><span class="eyebrow">Control de Igualas · CAS</span><h3>Rentabilidad por Hora (EHR)</h3></div>
+          <span class="t-count">${undervaluedCount > 0 ? `⚠ ${undervaluedCount} subvaluada(s)` : "Iguala ÷ Horas"}</span>
+        </div>
+        <div class="bi-bars">
+          ${profRows.length ? profRows.map((r) => {
+            const pct = r.rate ? Math.min(100, Math.round((r.rate / maxRate) * 100)) : 4;
+            const tone = r.rate === null ? "bi-muted" : r.rate >= 800 ? "bi-sage" : r.rate >= 450 ? "bi-brass" : "bi-terra";
+            return `
+              <div class="bi-bar-row">
+                <div class="bi-bar-lbl">
+                  <strong>${esc(r.empresa)}${r.undervalued ? `<span class="bi-pill-warn">⚠ Revisar iguala</span>` : ""}</strong>
+                  <small>${mxn(r.iguala)} ÷ ${fmtHoursShort(r.sec)} = <b>${r.rate !== null ? `${mxn(r.rate)}/h` : "Sin horas"}</b></small>
+                </div>
+                <div class="bi-track"><div class="bi-fill ${tone}" style="width:${pct}%"></div></div>
+              </div>
+            `;
+          }).join("") : `<div class="triage-empty">Registra tiempo con el cronómetro en <b>Tareas</b> vinculadas a clientes para detectar cuentas subvaluadas (&lt; $450/h).</div>`}
+        </div>
+        <div class="bi-mini-grid">
+          <div class="bi-mini-box"><span>Tarifa prom.</span><strong>${globalEhr !== null ? `${mxn(globalEhr)}/h` : "—"}</strong><small>Ref. ≥ $450/h</small></div>
+          <div class="bi-mini-box"><span>TPC prom. / RFC</span><strong>${avgHrsPerCli.toFixed(1)} h</strong><small>Horas al mes</small></div>
+          <div class="bi-mini-box"><span>Subvaluadas</span><strong>${undervaluedCount}</strong><small>&lt; $450/h</small></div>
+        </div>
+      </section>
+
+      <!-- Panel 4: Eficiencia Operativa y Cuellos de Botella -->
+      <section class="bi-card">
+        <div class="bi-head">
+          <div><span class="eyebrow">Matriz de Cierre Mensual</span><h3>Cuellos de Botella y Carga</h3></div>
+          <span class="t-count">${blockedClientCount} bloq. · ${revLMCount} Rev. LM</span>
+        </div>
+        <div class="bi-bars">
+          ${stepStats.map((st, idx) => `
+            <div class="bi-bar-row">
+              <div class="bi-bar-lbl">
+                <strong>${esc(st.label)} <span style="color:var(--muted);font-weight:400;">(${esc(st.due)})</span></strong>
+                <small>${st.listo}/${clients.length} (${st.pct}%)${st.cliente ? ` · ${st.cliente} cli` : ""}${st.rev ? ` · ${st.rev} LM` : ""}</small>
+              </div>
+              <div class="bi-track"><div class="bi-fill bi-tone-${idx % 5}" style="width:${clients.length ? Math.max(st.listo ? 8 : 0, st.pct) : 0}%"></div></div>
+            </div>
+          `).join("")}
+        </div>
+        <div class="bi-mini-grid">
+          ${teamLoad.map((m) => `
+            <div class="bi-mini-box">
+              <span>${esc(m.name)}</span>
+              <strong>${m.open} tarea(s)</strong>
+              <small>${m.overdue ? `⚠ ${m.overdue} vencida(s)` : "Al día ✓"}</small>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+
+      <!-- Panel 5: Embudo Comercial CRM y Prospección -->
+      <section class="bi-card">
+        <div class="bi-head">
+          <div><span class="eyebrow">Conversión · Pipeline Ponderado</span><h3>Embudo CRM y Prospección</h3></div>
+          <span class="t-count">${activeProsCount} activos · Cierre ${winRate}%</span>
         </div>
         <div class="bi-bars">
           ${funnelRows.map((r, i) => `
@@ -611,12 +861,18 @@ export function renderAnalyticsView(ctx) {
             </div>
           `).join("")}
         </div>
+        <div class="bi-mini-grid">
+          <div class="bi-mini-box"><span>Pipeline pond.</span><strong>${mxn(weightedPipeline)}</strong><small>Proyección / mes</small></div>
+          <div class="bi-mini-box"><span>Lote contactado</span><strong>${preContactPct}%</strong><small>${preContacted} de ${preList.length}</small></div>
+          <div class="bi-mini-box"><span>Paso a CRM</span><strong>${preConvPct}%</strong><small>${preToCrm} promovidas</small></div>
+        </div>
       </section>
 
+      <!-- Panel 6: Rendimiento por Origen y Motivos de Pérdida -->
       <section class="bi-card">
         <div class="bi-head">
           <div><span class="eyebrow">Canales de Captación</span><h3>Rendimiento por Origen</h3></div>
-          <span class="t-count">${originRows.length} canales</span>
+          <span class="t-count">${originRows.length} canal(es) · ${lostCount} perd.</span>
         </div>
         <div class="bi-bars">
           ${originRows.length ? originRows.map((r) => `
@@ -624,53 +880,18 @@ export function renderAnalyticsView(ctx) {
               <div class="bi-bar-lbl"><strong>${esc(r.label)}</strong><small>${r.count} lead(s) · ${mxn(r.value)} (${r.won} ganado)</small></div>
               <div class="bi-track"><div class="bi-fill bi-sage" style="width:${Math.max(10, Math.round((r.value / maxOrigin) * 100))}%"></div></div>
             </div>
-          `).join("") : `<div class="triage-empty">Agrega prospectos en el CRM para medir tus canales.</div>`}
+          `).join("") : `<div class="triage-empty">Agrega prospectos en el CRM para medir qué canal (Web, Instagram, Facebook, Maps o Prospección) trae mejor retorno.</div>`}
         </div>
-      </section>
-
-      <section class="bi-card">
-        <div class="bi-head">
-          <div><span class="eyebrow">Control de Esfuerzo</span><h3>Rentabilidad por Hora (Cliente)</h3></div>
-          <span class="t-count">Iguala ÷ Horas</span>
-        </div>
-        <div class="bi-bars">
-          ${profRows.length ? profRows.map((r) => {
-            const pct = r.rate ? Math.min(100, Math.round((r.rate / maxRate) * 100)) : 4;
-            const tone = r.rate === null ? "bi-muted" : r.rate >= 800 ? "bi-sage" : r.rate >= 450 ? "bi-brass" : "bi-terra";
-            return `
-              <div class="bi-bar-row">
-                <div class="bi-bar-lbl">
-                  <strong>${esc(r.empresa)}</strong>
-                  <small>${mxn(r.iguala)} ÷ ${fmtHoursShort(r.sec)} = <b>${r.rate ? `${mxn(r.rate)}/h` : "Sin horas"}</b></small>
-                </div>
-                <div class="bi-track"><div class="bi-fill ${tone}" style="width:${pct}%"></div></div>
-              </div>
-            `;
-          }).join("") : `<div class="triage-empty">Registra tiempo en Tareas vinculadas a clientes para ver MXN/hora.</div>`}
-        </div>
-      </section>
-
-      <section class="bi-card bi-goal-card">
-        <div class="bi-head">
-          <div><span class="eyebrow">Acuerdo Familiar Interno</span><h3>Reparto ${Math.round(papaPct * 100)}/${Math.round(emmPct * 100)} vs Meta</h3></div>
-          <span class="mono-num" style="color:var(--gold);font-size:0.78rem;">Meta: ${mxn(goal)}</span>
-        </div>
-        <div class="bi-goal-body">
-          <svg class="bi-donut" viewBox="0 0 110 110" aria-label="Avance de meta">
-            <circle cx="55" cy="55" r="44" fill="none" stroke="rgba(250,247,242,0.14)" stroke-width="11"/>
-            <circle cx="55" cy="55" r="44" fill="none" stroke="#E5C675" stroke-width="11" stroke-linecap="round" stroke-dasharray="${strokeDash}" transform="rotate(-90 55 55)"/>
-            <text x="55" y="53" text-anchor="middle" fill="#FFFDF9" font-family="Cormorant Garamond, serif" font-size="24" font-weight="600">${goalPct}%</text>
-            <text x="55" y="69" text-anchor="middle" fill="#E5C675" font-family="IBM Plex Mono, monospace" font-size="7.5">DE META</text>
-          </svg>
-          <div class="bi-goal-stats">
-            <div><span>Facturación activa</span><strong>${mxn(rev)} / mes</strong></div>
-            <div><span>Luis Manuel (${Math.round(papaPct * 100)}%)</span><strong>${mxn(rev * papaPct)}</strong></div>
-            <div><span>Emmanuel (${Math.round(emmPct * 100)}%)</span><strong style="color:var(--gold);">${mxn(emmAmount)}</strong></div>
-            <div class="bi-gap-note">
-              ${gapMxn > 0 ? `Te faltan <b>${mxn(gapMxn)}</b> para tu meta (~<b>${clientsNeeded}</b> PyME${clientsNeeded > 1 ? "s" : ""} Etapa 02 de $5,000 + IVA).` : `¡Meta mensual superada!`}
+        ${lostReasons.length ? `
+          <div style="border-top:1px dashed var(--rule-strong);padding-top:8px;">
+            <span class="eyebrow" style="display:block;margin-bottom:5px;">Principales motivos de pérdida</span>
+            <div class="bi-bars" style="gap:5px;">
+              ${lostReasons.map(([reason, count]) => `
+                <div class="bi-bar-lbl"><strong>${esc(reason)}</strong><small>${count} caso(s)</small></div>
+              `).join("")}
             </div>
           </div>
-        </div>
+        ` : ""}
       </section>
     </div>
   `;
