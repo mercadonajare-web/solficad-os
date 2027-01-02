@@ -26,12 +26,33 @@ let lastLocalSavedAtMs = 0;
 function resolveDefaultProfile(email) {
   const norm = String(email || "").toLowerCase().trim();
   if (norm === "solficad@gmail.com") {
-    return { email: norm, name: "Luis Manuel", role: "partner" };
+    return {
+      email: norm,
+      name: "Luis Manuel",
+      fullName: "Luis Manuel Mercado Alcalá",
+      role: "partner",
+      title: "Dirección Contable y Fiscal"
+    };
   }
   if (norm === "mercadonajare@gmail.com") {
-    return { email: norm, name: "Emmanuel", role: "owner" };
+    return {
+      email: norm,
+      name: "Emmanuel",
+      fullName: "Emmanuel Mercado Najar",
+      role: "owner",
+      title: "Socio Operativo"
+    };
   }
-  return { email: norm, name: "", role: "comercial" };
+  if (norm === "solficad.gdl@gmail.com") {
+    return {
+      email: norm,
+      name: "Mayra",
+      fullName: "Mayra Alejandra Mercado Najar",
+      role: "comercial",
+      title: "Prospección y Atención Comercial"
+    };
+  }
+  return { email: norm, name: "", fullName: "", role: "comercial", title: "Equipo SOLFICAD" };
 }
 
 async function loadFirebaseSdk() {
@@ -129,6 +150,9 @@ export async function initFirebaseCloud(config, callbacks = {}) {
           const d = snap.data() || {};
           if (typeof d.name === "string" && d.name.trim()) {
             activeMemberProfile.name = d.name.trim().slice(0, 80);
+          }
+          if (typeof d.fullName === "string" && d.fullName.trim()) {
+            activeMemberProfile.fullName = d.fullName.trim().slice(0, 120);
           }
           if (typeof d.role === "string" && d.role.trim()) {
             activeMemberProfile.role = d.role.trim().toLowerCase().slice(0, 40);
