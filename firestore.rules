@@ -12,6 +12,9 @@ rules_version = '2';
 // Managed manually by the owner in Firebase Console (zero client writes).
 // Fields:
 //   - active: bool (required) - true when the user is an active partner
+//   - role: string (optional, future use) - 'owner' | 'partner' | 'staff'
+//     Backward-compatible: existing documents with only { active: true } continue
+//     working without modification.
 //
 // Collection: solficad_workspaces
 // Document ID: 'main' (single shared firm workspace document)
@@ -19,14 +22,14 @@ rules_version = '2';
 //   - state: map (required) - serialized firm workspace snapshot (capped by Firestore 1 MiB doc limit)
 //   - updatedAt: timestamp (required) - server timestamp; must equal request.time
 //   - clientId: string (required, 1..80 chars) - tab/session identifier to suppress echo updates
-//   - updatedBy: string (optional, 0..160 chars) - email of the last partner to save
+//   - updatedBy: string (optional, 0..160 chars) - email of the last partner to save (must match auth token email or be '')
 //
 // Collection: incoming_leads
 // Document ID: {leadId} (auto-generated)
 // Fields:
-//   - empresa: string (required, immutable, 1..140 chars) - company/business name
-//   - contacto: string (required, immutable, 1..120 chars) - contact person name
-//   - telefono: string (optional, immutable, 0..40 chars) - contact phone number
+//   - empresa: string (required, immutable, 1..140 chars, non-whitespace) - company/business name
+//   - contacto: string (required, immutable, 1..120 chars, non-whitespace) - contact person name
+//   - telefono: string (optional, immutable, 0..40 chars, phone chars only) - contact phone number
 //   - regimen: string (optional, immutable, 0..80 chars) - tax regime
 //   - empleados: string (optional, immutable, 0..60 chars) - headcount range
 //   - origen: string (required, immutable, enum) - one of Web, Instagram, Facebook, Google Maps, WhatsApp
@@ -56,6 +59,9 @@ service cloud.firestore {
 
     // Verify caller is an active partner listed in solficad_members/{uid}
     function isPartner() {
+      // Optional future hardening (enable ONLY after confirming both
+      // mercadonajare@gmail.com and solficad@gmail.com are verified in Firebase Auth):
+      //   && request.auth.token.email_verified == true
       return isAuthenticated() &&
         exists(/databases/$(database)/documents/solficad_members/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/solficad_members/$(request.auth.uid)).data.get('active', false) == true;
@@ -86,6 +92,23 @@ service cloud.firestore {
           data[field].size() <= maxLen);
     }
 
+    // Validate non-empty string field contains at least one non-whitespace char
+    function validNonBlankStringLength(data, field, minLen, maxLen) {
+      return validStringLength(data, field, minLen, maxLen) &&
+        data[field].matches('.*\\S.*');
+    }
+
+    // Prevent updatedBy spoofing: when present and non-empty, must match auth token email
+    function isValidUpdatedBy(data) {
+      return !('updatedBy' in data) ||
+        (data.updatedBy is string &&
+          data.updatedBy.size() <= 160 &&
+          (data.updatedBy == '' ||
+            ('email' in request.auth.token &&
+              request.auth.token.email is string &&
+              data.updatedBy == request.auth.token.email)));
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -98,7 +121,7 @@ service cloud.firestore {
         validStringLength(data, 'clientId', 1, 80) &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time &&
-        isValidOptionalString(data, 'updatedBy', 0, 160);
+        isValidUpdatedBy(data);
     }
 
     // Validate public unauthenticated lead intake document on create
@@ -120,9 +143,12 @@ service cloud.firestore {
         data.processed == false &&
         data.createdAt is timestamp &&
         data.createdAt == request.time &&
-        validStringLength(data, 'empresa', 1, 140) &&
-        validStringLength(data, 'contacto', 1, 120) &&
-        isValidOptionalString(data, 'telefono', 0, 40) &&
+        validNonBlankStringLength(data, 'empresa', 1, 140) &&
+        validNonBlankStringLength(data, 'contacto', 1, 120) &&
+        (!('telefono' in data) ||
+          (data.telefono is string &&
+            data.telefono.size() <= 40 &&
+            data.telefono.matches('^[0-9 +().-]{0,40}$'))) &&
         isValidOptionalString(data, 'regimen', 0, 80) &&
         isValidOptionalString(data, 'empleados', 0, 60) &&
         data.origen is string &&
