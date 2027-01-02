@@ -4,7 +4,7 @@
     Guardia Anti-Spam Meta / WhatsApp · Lista No Contactar)
    ========================================================================== */
 
-import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=319";
+import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=320";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -290,7 +290,13 @@ export function renderProspeccionView(ctx, uiState) {
     <p class="safety-note">🛡️ <strong>Guardia Anti-Spam Meta:</strong> Contacto estrictamente manual 1 a 1, con mensajes variados y personalizados. Nunca se envían ráfagas automáticas ni se escribe a números bloqueados.</p>
   `;
 
-  // Sub-tabs active state
+  // Sub-tabs active state + mínimo privilegio para gestión de lotes/CSV
+  const canManageBatches = ctx.canManagePreBatches !== false;
+  const fuentesTabBtn = document.querySelector('[data-prosp-tab="fuentes"]');
+  if (fuentesTabBtn) fuentesTabBtn.classList.toggle("is-hidden", !canManageBatches);
+  if (!canManageBatches && uiState.tab === "fuentes") {
+    uiState.tab = "pre";
+  }
   document.querySelectorAll("[data-prosp-tab]").forEach((b) => {
     b.classList.toggle("active", b.getAttribute("data-prosp-tab") === uiState.tab);
   });
@@ -475,9 +481,9 @@ export function renderProspeccionView(ctx, uiState) {
         <option value="Todos">Todos los estados</option>
         ${PRE_PROSPECT_STATUSES.map((s) => `<option value="${s.id}" ${uiState.status === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
       </select>
-      ${uncontactableCount > 0 ? `<button type="button" class="btn btn-ghost-danger btn-sm" id="prePurgeNoContactBtn" title="Elimina empresas sin teléfono ni correo válido y bloqueadas en No Contactar">🧹 Borrar sin contacto (${uncontactableCount})</button>` : ""}
-      ${preList.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="preClearBatchBtn" style="color:#991B1B;border-color:rgba(153,27,27,0.35);" title="Vacía la lista actual de Pre-Prospección para cargar tu siguiente lote de 300 sin tocar tu CRM ni Lista Negra">🗑 Vaciar lote (${preList.length})</button>` : ""}
-      <button type="button" class="btn btn-outline btn-sm" id="preGoImportBtn">+ Importar CSV</button>
+      ${canManageBatches && uncontactableCount > 0 ? `<button type="button" class="btn btn-ghost-danger btn-sm" id="prePurgeNoContactBtn" title="Elimina empresas sin teléfono ni correo válido y bloqueadas en No Contactar">🧹 Borrar sin contacto (${uncontactableCount})</button>` : ""}
+      ${canManageBatches && preList.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="preClearBatchBtn" style="color:#991B1B;border-color:rgba(153,27,27,0.35);" title="Vacía la lista actual de Pre-Prospección para cargar tu siguiente lote de 300 sin tocar tu CRM ni Lista Negra">🗑 Vaciar lote (${preList.length})</button>` : ""}
+      ${canManageBatches ? `<button type="button" class="btn btn-outline btn-sm" id="preGoImportBtn">+ Importar CSV</button>` : ""}
     </div>
 
     <div class="list-wrap">
@@ -549,7 +555,8 @@ export function renderProspeccionView(ctx, uiState) {
       renderProspeccionView(ctx, uiState);
     };
   }
-  document.getElementById("preGoImportBtn").onclick = () => { uiState.tab = "fuentes"; renderProspeccionView(ctx, uiState); };
+  const goImportBtn = document.getElementById("preGoImportBtn");
+  if (goImportBtn) goImportBtn.onclick = () => { uiState.tab = "fuentes"; renderProspeccionView(ctx, uiState); };
   const clearBatchBtn = document.getElementById("preClearBatchBtn");
   if (clearBatchBtn) {
     clearBatchBtn.onclick = async () => {
