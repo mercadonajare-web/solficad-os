@@ -4,7 +4,7 @@
     Guardia Anti-Spam Meta / WhatsApp · Lista No Contactar)
    ========================================================================== */
 
-import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=315";
+import { PRE_PROSPECT_STATUSES, PROSPECT_SCRIPTS } from "./store.js?v=316";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const mxn = (n) => (Number(n) || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 0 });
