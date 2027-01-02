@@ -115,6 +115,7 @@ export const PRE_PROSPECT_STATUSES = [
 function senderIntro(sender, variant = "soy") {
   const role = String(sender?.role || "").toLowerCase();
   const name = String(sender?.name || "").trim();
+  const fullName = String(sender?.fullName || "").trim();
   if (!sender || role === "owner" || name === "Emmanuel") {
     return variant === "escribe"
       ? "Te escribe Emmanuel Mercado de SOLFICAD"
@@ -124,6 +125,11 @@ function senderIntro(sender, variant = "soy") {
     return variant === "escribe"
       ? "Te escribe Luis Manuel Mercado de SOLFICAD"
       : "Soy Luis Manuel Mercado de SOLFICAD";
+  }
+  if (name === "Mayra" || fullName.includes("Mayra")) {
+    return variant === "escribe"
+      ? "Te escribe Mayra Mercado del equipo de SOLFICAD"
+      : "Soy Mayra Mercado del equipo de SOLFICAD";
   }
   if (name) {
     return variant === "escribe"
@@ -163,14 +169,17 @@ export const QUICK_REPLIES = [
     build: (p, sender) => {
       const role = String(sender?.role || "").toLowerCase();
       const name = String(sender?.name || "").trim();
+      const fullName = String(sender?.fullName || "").trim();
       const isOwner = !sender || role === "owner" || name === "Emmanuel";
       const intro = isOwner
         ? "Soy Emmanuel Mercado, socio operativo del despacho."
         : role === "partner" || name === "Luis Manuel"
           ? "Soy Luis Manuel Mercado, de la dirección contable y fiscal."
-          : name
-            ? `Soy ${name} del equipo de SOLFICAD.`
-            : "Te atendemos del equipo de SOLFICAD.";
+          : name === "Mayra" || fullName.includes("Mayra")
+            ? "Soy Mayra Mercado, del equipo comercial de SOLFICAD."
+            : name
+              ? `Soy ${name} del equipo de SOLFICAD.`
+              : "Te atendemos del equipo de SOLFICAD.";
       return `Hola ${p?.contacto || ""}, gracias por escribir a SOLFICAD. ${intro} Con gusto te apoyo; cuéntame brevemente en qué etapa está ${p?.empresa || "tu empresa"} para orientarte bien.`;
     }
   },
