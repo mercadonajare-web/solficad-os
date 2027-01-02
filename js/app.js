@@ -26,7 +26,7 @@ import {
   freshClientTasks,
   freshDossier,
   getCleanEmptyState
-} from "./store.js?v=319";
+} from "./store.js?v=320";
 
 import {
   executeRobots,
@@ -35,26 +35,26 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=319";
+} from "./modules-enterprise.js?v=320";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=319";
-import { initCopilot } from "./module-copilot.js?v=319";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=319";
-import { openCallCoachModal } from "./module-call-coach.js?v=319";
+import { renderProspeccionView } from "./module-prospeccion.js?v=320";
+import { initCopilot } from "./module-copilot.js?v=320";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=320";
+import { openCallCoachModal } from "./module-call-coach.js?v=320";
 import {
   IMSS_ISN_OPTIONS,
   CARPETA_OPTIONS,
   computeExecMetrics,
   buildExecReportSummaryText,
   printExecutiveReportPDF
-} from "./module-exec-report.js?v=319";
+} from "./module-exec-report.js?v=320";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=319";
+} from "./firebase-config.js?v=320";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -67,7 +67,7 @@ import {
   isCloudSignedIn,
   getCloudUserEmail,
   getCloudUserProfile
-} from "./cloud-firebase.js?v=319";
+} from "./cloud-firebase.js?v=320";
 
 let state = store.load();
 let activeView = "hoy";
@@ -132,6 +132,120 @@ const defaultCurrentAssignee = () => {
   return ["Emmanuel", "Luis Manuel", "Mayra"].includes(n) ? n : "Emmanuel";
 };
 
+/* ==========================================================================
+   MÍNIMO PRIVILEGIO POR ROL (Opción A · Interfaz)
+   owner (Emmanuel / modo local PC) → Acceso total (Anti-Lockout)
+   partner (Luis Manuel) → Dirección Fiscal (sin borrados, Robots ni Ajustes)
+   comercial (Mayra) → Prospección, CRM, Bandeja, Calendario y Tareas
+   ========================================================================== */
+const ROLE_CAPS = {
+  owner: {
+    views: ["hoy", "tareas", "calendario", "matriz", "clientes", "prospeccion", "crm", "robots", "cotizador", "bandeja", "analitica", "ajustes"],
+    defaultView: "hoy",
+    canDeleteRecords: true,
+    canManageSystem: true,
+    canManageClientsAndContracts: true,
+    canToggleVobo: true,
+    canManagePreBatches: true,
+    showGoalCard: true,
+    roleBadge: "Admin · Acceso total"
+  },
+  partner: {
+    views: ["hoy", "tareas", "calendario", "matriz", "clientes", "crm", "cotizador", "bandeja", "analitica"],
+    defaultView: "hoy",
+    canDeleteRecords: false,
+    canManageSystem: false,
+    canManageClientsAndContracts: true,
+    canToggleVobo: true,
+    canManagePreBatches: false,
+    showGoalCard: true,
+    roleBadge: "Dirección Fiscal"
+  },
+  comercial: {
+    views: ["prospeccion", "crm", "bandeja", "calendario", "tareas"],
+    defaultView: "prospeccion",
+    canDeleteRecords: false,
+    canManageSystem: false,
+    canManageClientsAndContracts: false,
+    canToggleVobo: false,
+    canManagePreBatches: false,
+    showGoalCard: false,
+    roleBadge: "Comercial · Prospección"
+  }
+};
+
+function getCurrentRole() {
+  if (!isCloudSignedIn()) return "owner";
+  const r = String(getCloudUserProfile()?.role || "comercial").toLowerCase();
+  if (r === "owner") return "owner";
+  if (r === "partner") return "partner";
+  return "comercial";
+}
+const getRoleCaps = () => ROLE_CAPS[getCurrentRole()] || ROLE_CAPS.comercial;
+const canAccessView = (view) => getRoleCaps().views.includes(view);
+
+function applyRolePermissions() {
+  const role = getCurrentRole();
+  const caps = getRoleCaps();
+
+  document.querySelectorAll(".side-nav [data-view]").forEach((btn) => {
+    btn.classList.toggle("is-hidden", !canAccessView(btn.getAttribute("data-view")));
+  });
+
+  // Mostrar/ocultar encabezados de grupo si no tienen botones visibles
+  const opViews = ["hoy", "tareas", "calendario", "matriz", "clientes"];
+  const comViews = ["prospeccion", "crm", "robots", "cotizador", "bandeja", "analitica", "ajustes"];
+  $("navLblOperacion")?.classList.toggle("is-hidden", !opViews.some((v) => canAccessView(v)));
+  $("navLblComercial")?.classList.toggle("is-hidden", !comViews.some((v) => canAccessView(v)));
+
+  document.querySelectorAll(".mobile-nav [data-view]").forEach((btn) => {
+    const view = btn.getAttribute("data-view");
+    const onlyRole = btn.getAttribute("data-mobile-only-role");
+    const show = onlyRole ? role === onlyRole && canAccessView(view) : canAccessView(view);
+    btn.classList.toggle("is-hidden", !show);
+  });
+
+  document.querySelector(".sidebar-goal")?.classList.toggle("is-hidden", !caps.showGoalCard);
+
+  document.querySelectorAll("#quickCreateMenu [data-qc]").forEach((btn) => {
+    const kind = btn.getAttribute("data-qc");
+    let allow = true;
+    if (kind === "client") allow = caps.canManageClientsAndContracts;
+    if (kind === "robot") allow = caps.canManageSystem;
+    btn.classList.toggle("is-hidden", !allow);
+  });
+
+  $("mxNewMonthBtn")?.classList.toggle("is-hidden", !caps.canManageSystem);
+  $("mxNewClientBtn")?.classList.toggle("is-hidden", !caps.canManageClientsAndContracts);
+  $("hoyGoMatrixBtn")?.classList.toggle("is-hidden", !canAccessView("matriz"));
+  $("drDeleteBtn")?.classList.toggle("is-hidden", !caps.canDeleteRecords);
+  $("drConvertBtn")?.classList.toggle("is-hidden", !caps.canManageClientsAndContracts);
+  $("drContractBox")?.classList.toggle("is-hidden", !caps.canManageClientsAndContracts);
+  if ($("drVoboCheck")) $("drVoboCheck").disabled = !caps.canToggleVobo;
+  if ($("drVoboNota")) $("drVoboNota").disabled = !caps.canToggleVobo;
+
+  const rolePill = $("syncRolePill");
+  if (rolePill) {
+    if (isCloudSignedIn()) {
+      rolePill.textContent = caps.roleBadge;
+      rolePill.classList.remove("is-hidden");
+    } else {
+      rolePill.classList.add("is-hidden");
+    }
+  }
+
+  const gs = $("globalSearchInput");
+  if (gs) {
+    gs.placeholder = role === "comercial"
+      ? "Buscar prospecto, empresa, tarea o cita... (Ctrl+K)"
+      : "Buscar cliente, RFC, prospecto, tarea o cita... (Ctrl+K)";
+  }
+
+  if (!canAccessView(activeView)) {
+    switchView(caps.defaultView);
+  }
+}
+
 function normalizeCrmRegimen(raw) {
   const s = String(raw || "").toLowerCase();
   if (s.includes("moral")) return "Persona Moral (S.A. / S. de R.L. / S.A.S.)";
@@ -174,6 +288,10 @@ function pushFeed(type, title, body = "", ref = "") {
 function openEntity(kind, id) {
   if (!kind || !id) return;
   if (kind === "client") {
+    if (!canAccessView("clientes")) {
+      toast("Clientes 360° está reservado para Dirección y Administración.");
+      return;
+    }
     openClient360(id, "fiscal");
   } else if (kind === "prospect") {
     openDrawer(id);
@@ -310,6 +428,7 @@ function getProspCtx() {
     openSafeWaModal,
     openSafeMailModal,
     promotePreToCrm,
+    canManagePreBatches: getRoleCaps().canManagePreBatches,
     flushCloud: () => (isCloudSignedIn() ? saveWorkspaceToCloud(state) : Promise.resolve(false))
   };
 }
@@ -503,6 +622,12 @@ const closeMobileSidebar = () => setMobileSidebarOpen(false);
 const toggleMobileSidebar = () => setMobileSidebarOpen(!$("osSidebar")?.classList.contains("is-open"));
 
 function switchView(view) {
+  if (!canAccessView(view)) {
+    const fallback = getRoleCaps().defaultView;
+    toast("Sección reservada para dirección / administración.");
+    if (view !== fallback) switchView(fallback);
+    return;
+  }
   activeView = view;
   closeMobileSidebar();
   $("quickCreateMenu")?.classList.add("is-hidden");
@@ -566,13 +691,17 @@ document.querySelectorAll("[data-qc]").forEach((btn) => {
 // Feed de Actividad drawer
 function renderFeedDrawer() {
   const list = state.activityFeed || [];
-  $("feedList").innerHTML = list.length ? list.map((it) => `
+  const allowClients = canAccessView("clientes");
+  $("feedList").innerHTML = list.length ? list.map((it) => {
+    const showRef = it.ref && !(String(it.ref).startsWith("client:") && !allowClients);
+    return `
     <article class="feed-item feed-${esc(it.type || "system")}">
       <div class="feed-top"><strong>${esc(it.title)}</strong><small>${esc(it.at)}</small></div>
       ${it.body ? `<p>${esc(it.body)}</p>` : ""}
-      ${it.ref ? `<button type="button" class="task-link-inline" data-feed-ref="${esc(it.ref)}">Abrir ficha →</button>` : ""}
+      ${showRef ? `<button type="button" class="task-link-inline" data-feed-ref="${esc(it.ref)}">Abrir ficha →</button>` : ""}
     </article>
-  `).join("") : `<div class="triage-empty">Aún no hay actividad registrada.</div>`;
+  `;
+  }).join("") : `<div class="triage-empty">Aún no hay actividad registrada.</div>`;
   $("feedList").querySelectorAll("[data-feed-ref]").forEach((btn) => {
     btn.onclick = () => {
       const [kind, id] = (btn.getAttribute("data-feed-ref") || "").split(":");
@@ -612,11 +741,13 @@ function renderGlobalSearch(query) {
   if (!q) { box.classList.add("is-hidden"); return; }
 
   const hits = [];
-  (state.clients || []).forEach((c) => {
-    if ((c.empresa || "").toLowerCase().includes(q) || (c.rfc || "").toLowerCase().includes(q) || (c.contacto || "").toLowerCase().includes(q)) {
-      hits.push({ kind: "client", label: "Cliente", id: c.id, title: c.empresa, sub: `${c.rfc || "RFC pendiente"} · ${c.regimen}` });
-    }
-  });
+  if (canAccessView("clientes")) {
+    (state.clients || []).forEach((c) => {
+      if ((c.empresa || "").toLowerCase().includes(q) || (c.rfc || "").toLowerCase().includes(q) || (c.contacto || "").toLowerCase().includes(q)) {
+        hits.push({ kind: "client", label: "Cliente", id: c.id, title: c.empresa, sub: `${c.rfc || "RFC pendiente"} · ${c.regimen}` });
+      }
+    });
+  }
   (state.prospects || []).forEach((p) => {
     if ((p.empresa || "").toLowerCase().includes(q) || (p.contacto || "").toLowerCase().includes(q) || (p.folio || "").toLowerCase().includes(q)) {
       hits.push({ kind: "prospect", label: "CRM", id: p.id, title: p.empresa, sub: `${p.etapa} · ${p.contacto || ""}` });
@@ -632,11 +763,13 @@ function renderGlobalSearch(query) {
       hits.push({ kind: "event", label: "Cita", id: ev.id, title: ev.title, sub: `${ev.date} ${ev.time || ""}` });
     }
   });
-  (state.preProspects || []).forEach((pr) => {
-    if ((pr.empresa || "").toLowerCase().includes(q) || (pr.giro || "").toLowerCase().includes(q) || (pr.telefono || "").toLowerCase().includes(q)) {
-      hits.push({ kind: "pre", label: "Base Púb.", id: pr.id, title: pr.empresa, sub: `${pr.municipio || ""} · ${pr.fuente || ""}` });
-    }
-  });
+  if (canAccessView("prospeccion")) {
+    (state.preProspects || []).forEach((pr) => {
+      if ((pr.empresa || "").toLowerCase().includes(q) || (pr.giro || "").toLowerCase().includes(q) || (pr.telefono || "").toLowerCase().includes(q)) {
+        hits.push({ kind: "pre", label: "Base Púb.", id: pr.id, title: pr.empresa, sub: `${pr.municipio || ""} · ${pr.fuente || ""}` });
+      }
+    });
+  }
 
   box.innerHTML = hits.length ? hits.slice(0, 10).map((h) => `
     <button type="button" class="gs-hit" data-gs-kind="${esc(h.kind)}" data-gs-id="${esc(h.id)}">
@@ -802,7 +935,7 @@ function renderHoy() {
   const needsBackup = hasData && (!lastBk || daysBetween(today, lastBk) >= 7);
   const bkBanner = $("hoyBackupBanner");
   if (bkBanner) {
-    bkBanner.innerHTML = needsBackup
+    bkBanner.innerHTML = needsBackup && getRoleCaps().canManageSystem
       ? `<div class="inbox-notice" style="margin-bottom:12px;"><span class="sync-dot sync-amber"></span><div style="flex:1;"><strong>Respaldo semanal pendiente${lastBk ? ` (último: ${esc(lastBk)})` : ""}</strong><span>El plan Spark gratuito de Firebase no hace copias automáticas. Guarda un JSON en tu PC en 1 clic.</span></div><button type="button" class="btn btn-ink btn-sm" id="hoyQuickBackupBtn">Descargar respaldo JSON</button></div>`
       : "";
     $("hoyQuickBackupBtn")?.addEventListener("click", () => $("exportBackupBtn")?.click());
@@ -1000,6 +1133,10 @@ $("mxOwnerFilter")?.addEventListener("change", renderMatrix);
 $("mxQuickFilter")?.addEventListener("change", renderMatrix);
 $("mxNewClientBtn")?.addEventListener("click", openClientModal);
 $("mxNewMonthBtn")?.addEventListener("click", () => {
+  if (!getRoleCaps().canManageSystem) {
+    toast("Solo administración puede iniciar un nuevo ciclo mensual.");
+    return;
+  }
   if (!confirm("¿Archivar el cierre actual en el historial de cada cliente y reiniciar la Matriz Mensual para el nuevo mes?")) return;
   const prevMonth = state.currentMonth;
   const nextMonth = new Date().toLocaleDateString("es-MX", { month: "long", year: "numeric" });
@@ -1193,7 +1330,7 @@ function renderC360Body(c) {
           </select>
         </label>
         <div style="display:flex;justify-content:space-between;margin-top:6px;">
-          <button type="button" class="btn btn-ghost-danger btn-sm" id="f360DelBtn">Eliminar cliente</button>
+          ${getRoleCaps().canDeleteRecords ? `<button type="button" class="btn btn-ghost-danger btn-sm" id="f360DelBtn">Eliminar cliente</button>` : `<span></span>`}
           <button type="button" class="btn btn-ink" id="f360SaveBtn">Guardar Perfil Fiscal</button>
         </div>
       </div>
@@ -1220,14 +1357,17 @@ function renderC360Body(c) {
       if (activeView === "hoy") renderHoy();
       toast("Perfil fiscal guardado.");
     };
-    $("f360DelBtn").onclick = () => {
-      if (!confirm(`¿Eliminar "${c.empresa}"?`)) return;
-      state.clients = state.clients.filter((x) => x.id !== c.id);
-      persist();
-      closeClient360();
-      switchView(activeView);
-      toast("Cliente eliminado.");
-    };
+    if ($("f360DelBtn")) {
+      $("f360DelBtn").onclick = () => {
+        if (!getRoleCaps().canDeleteRecords) { toast("Solo administración puede eliminar clientes."); return; }
+        if (!confirm(`¿Eliminar "${c.empresa}"?`)) return;
+        state.clients = state.clients.filter((x) => x.id !== c.id);
+        persist();
+        closeClient360();
+        switchView(activeView);
+        toast("Cliente eliminado.");
+      };
+    }
   } else if (activeC360Tab === "solicitudes") {
     c.clientTasks = c.clientTasks || freshClientTasks();
     body.innerHTML = `
@@ -1829,13 +1969,17 @@ $("drSaveBtn")?.addEventListener("click", () => {
   p.igualaEst = Number($("drIguala").value) || 0;
   p.empleados = $("drEmpleados").value.trim();
   p.nextFollowUp = $("drNextDate").value;
-  p.voboLuis = $("drVoboCheck").checked;
-  p.voboNota = $("drVoboNota").value.trim();
-  p.contractSigned = $("drContractSigned").checked;
-  p.contractSignedDate = $("drContractDate").value;
-  p.contractRef = $("drContractRef").value.trim();
-  p.firstPaymentConfirmed = $("drFirstPayCheck").checked;
-  syncDrawerContractUI(p);
+  if (getRoleCaps().canToggleVobo) {
+    p.voboLuis = $("drVoboCheck").checked;
+    p.voboNota = $("drVoboNota").value.trim();
+  }
+  if (getRoleCaps().canManageClientsAndContracts) {
+    p.contractSigned = $("drContractSigned").checked;
+    p.contractSignedDate = $("drContractDate").value;
+    p.contractRef = $("drContractRef").value.trim();
+    p.firstPaymentConfirmed = $("drFirstPayCheck").checked;
+    syncDrawerContractUI(p);
+  }
   persist();
   closeDrawer();
   renderCRM();
@@ -1843,6 +1987,10 @@ $("drSaveBtn")?.addEventListener("click", () => {
   toast("Prospecto guardado.");
 });
 $("drDeleteBtn")?.addEventListener("click", async () => {
+  if (!getRoleCaps().canDeleteRecords) {
+    toast("Solo administración puede eliminar registros.");
+    return;
+  }
   const p = state.prospects.find((x) => x.id === activeProspectId);
   if (!p || !confirm(`¿Eliminar "${p.empresa}"?`)) return;
   if (p.cloudLeadId) {
@@ -2113,6 +2261,10 @@ function openConvertValidationModal(p) {
 }
 
 $("drContractBtn")?.addEventListener("click", () => {
+  if (!getRoleCaps().canManageClientsAndContracts) {
+    toast("Solo Dirección / Administración puede emitir contratos.");
+    return;
+  }
   const p = state.prospects.find((x) => x.id === activeProspectId);
   if (!p) return;
   p.empresa = $("drEmpresa").value.trim() || p.empresa;
@@ -2165,6 +2317,10 @@ $("drContractSigned")?.addEventListener("change", () => {
 });
 
 $("drConvertBtn")?.addEventListener("click", () => {
+  if (!getRoleCaps().canManageClientsAndContracts) {
+    toast("Solo Dirección / Administración puede dar de alta clientes.");
+    return;
+  }
   const p = state.prospects.find((x) => x.id === activeProspectId);
   if (!p) return;
   const linkedCli = state.clients.find((c) => c.id === p.convertedClientId) || (p.etapa === "Cerrado" ? state.clients.find((c) => (c.empresa || "").toLowerCase() === (p.empresa || "").toLowerCase()) : null);
@@ -2318,7 +2474,7 @@ function renderQuoteHistory() {
           <div style="display:flex;gap:5px;flex-wrap:nowrap;">
             <button type="button" class="btn btn-outline btn-sm" data-q-load="${esc(q.id)}">Cargar</button>
             <button type="button" class="btn btn-ink btn-sm" data-q-pdf="${esc(q.id)}">PDF</button>
-            <button type="button" class="btn btn-ghost-danger btn-sm" data-q-del="${esc(q.id)}">Eliminar</button>
+            ${getRoleCaps().canDeleteRecords ? `<button type="button" class="btn btn-ghost-danger btn-sm" data-q-del="${esc(q.id)}">Eliminar</button>` : ""}
           </div>
         </td>
       </tr>
@@ -2678,7 +2834,8 @@ $("fbSaveConfigBtn")?.addEventListener("click", async () => {
   try {
     saveCustomFirebaseConfig(cfg);
     $("fbFeedback").textContent = `✓ Guardado (${cfg.projectId}). Iniciando acceso privado...`;
-    await bootFirebaseIfConfigured();
+    await applyRolePermissions();
+bootFirebaseIfConfigured();
     refreshCloudSettingsUI();
   } catch (err) {
     $("fbFeedback").textContent = `⚠ ${err?.message || "No se pudo conectar Firebase."}`;
@@ -2844,16 +3001,19 @@ async function bootFirebaseIfConfigured() {
         if (user) {
           $("authGate")?.classList.add("is-hidden");
           refreshCloudSettingsUI();
+          applyRolePermissions();
           copilot?.refreshWelcome?.();
           toast(`Conectado en vivo (${user.email}).`);
         } else {
           $("authGate")?.classList.remove("is-hidden");
           refreshCloudSettingsUI();
+          applyRolePermissions();
           copilot?.refreshWelcome?.();
         }
       },
       onProfile: () => {
         refreshCloudSettingsUI();
+        applyRolePermissions();
         copilot?.refreshWelcome?.();
       },
       onWorkspaceMissing: () => {
@@ -3234,7 +3394,7 @@ function openTaskModal(existing = null) {
     <label>Vincular a Cliente o Prospecto<select name="linked">${entityOptions}</select></label>
     ${isEdit ? `<label>Tiempo registrado (minutos)<input name="minutesLogged" type="number" min="0" value="${Math.round((Number(t.secondsLogged) || 0) / 60)}" /></label>` : ""}
     <div class="modal-actions" style="justify-content:space-between;">
-      ${isEdit ? `<button type="button" class="btn btn-ghost-danger btn-sm" id="mDelTaskBtn">Eliminar</button>` : `<span></span>`}
+      ${isEdit && getRoleCaps().canDeleteRecords ? `<button type="button" class="btn btn-ghost-danger btn-sm" id="mDelTaskBtn">Eliminar</button>` : `<span></span>`}
       <div style="display:flex;gap:8px;">
         <button type="button" class="btn btn-outline" id="mCancelBtn">Cancelar</button>
         <button type="submit" class="btn btn-terra">${isEdit ? "Guardar Cambios" : "Crear Tarea"}</button>
@@ -3448,6 +3608,7 @@ const copilot = initCopilot({
   toast
 });
 
+applyRolePermissions();
 bootFirebaseIfConfigured();
 try {
   const qs = new URLSearchParams(location.search);
