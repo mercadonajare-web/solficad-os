@@ -26,7 +26,7 @@ import {
   freshClientTasks,
   freshDossier,
   getCleanEmptyState
-} from "./store.js?v=316";
+} from "./store.js?v=318";
 
 import {
   executeRobots,
@@ -35,26 +35,26 @@ import {
   renderRobotsView,
   renderAnalyticsView,
   fmtDuration
-} from "./modules-enterprise.js?v=316";
+} from "./modules-enterprise.js?v=318";
 
-import { renderProspeccionView } from "./module-prospeccion.js?v=316";
-import { initCopilot } from "./module-copilot.js?v=316";
-import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=316";
-import { openCallCoachModal } from "./module-call-coach.js?v=316";
+import { renderProspeccionView } from "./module-prospeccion.js?v=318";
+import { initCopilot } from "./module-copilot.js?v=318";
+import { DEFAULT_CONTRACT_SCOPES, getContractData, printContractPDF } from "./module-contract.js?v=318";
+import { openCallCoachModal } from "./module-call-coach.js?v=318";
 import {
   IMSS_ISN_OPTIONS,
   CARPETA_OPTIONS,
   computeExecMetrics,
   buildExecReportSummaryText,
   printExecutiveReportPDF
-} from "./module-exec-report.js?v=316";
+} from "./module-exec-report.js?v=318";
 import {
   EMBEDDED_FIREBASE_CONFIG,
   getActiveFirebaseConfig,
   parseFirebaseSnippet,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from "./firebase-config.js?v=316";
+} from "./firebase-config.js?v=318";
 import {
   initFirebaseCloud,
   signInPartner,
@@ -65,8 +65,9 @@ import {
   deleteIncomingLead,
   purgeTestIncomingLeads,
   isCloudSignedIn,
-  getCloudUserEmail
-} from "./cloud-firebase.js?v=317";
+  getCloudUserEmail,
+  getCloudUserProfile
+} from "./cloud-firebase.js?v=318";
 
 let state = store.load();
 let activeView = "hoy";
@@ -331,7 +332,7 @@ function openSafeWaModal(item) {
       <select id="safeWaTpl">${PROSPECT_SCRIPTS.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join("")}</select>
     </label>
     <label>Mensaje editable antes de abrir WhatsApp
-      <textarea id="safeWaMsg" rows="6">${esc(PROSPECT_SCRIPTS[0].build(item))}</textarea>
+      <textarea id="safeWaMsg" rows="6">${esc(PROSPECT_SCRIPTS[0].build(item, getCloudUserProfile()))}</textarea>
     </label>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" id="mCancelBtn">Cancelar</button>
@@ -342,7 +343,7 @@ function openSafeWaModal(item) {
   $("mCancelBtn").onclick = closeModal;
   $("safeWaTpl").onchange = () => {
     const sc = PROSPECT_SCRIPTS.find((x) => x.id === $("safeWaTpl").value) || PROSPECT_SCRIPTS[0];
-    $("safeWaMsg").value = sc.build(item);
+    $("safeWaMsg").value = sc.build(item, getCloudUserProfile());
   };
   $("modalForm").onsubmit = (e) => {
     e.preventDefault();
@@ -381,7 +382,7 @@ function openSafeMailModal(item) {
       <input type="text" id="safeMailSubj" value="${esc(defaultSubj)}" />
     </label>
     <label>Mensaje editable antes de enviar
-      <textarea id="safeMailBody" rows="6">${esc(PROSPECT_SCRIPTS[0].build(item))}</textarea>
+      <textarea id="safeMailBody" rows="6">${esc(PROSPECT_SCRIPTS[0].build(item, getCloudUserProfile()))}</textarea>
     </label>
     <div class="modal-actions" style="flex-wrap:wrap;">
       <button type="button" class="btn btn-outline" id="mCancelBtn">Cancelar</button>
@@ -407,7 +408,7 @@ function openSafeMailModal(item) {
   };
   $("safeMailTpl").onchange = () => {
     const sc = PROSPECT_SCRIPTS.find((x) => x.id === $("safeMailTpl").value) || PROSPECT_SCRIPTS[0];
-    $("safeMailBody").value = sc.build(item);
+    $("safeMailBody").value = sc.build(item, getCloudUserProfile());
   };
   $("mCopyMailAllBtn").onclick = async () => {
     const subj = $("safeMailSubj").value.trim();
@@ -480,9 +481,25 @@ document.querySelectorAll("[data-prosp-tab]").forEach((btn) => {
   });
 });
 
+function setMobileSidebarOpen(open) {
+  const sidebar = $("osSidebar");
+  const backdrop = $("sidebarBackdrop");
+  const menuBtn = $("mobileMenuBtn");
+  const moreBtn = $("mobileMoreBtn");
+  if (!sidebar) return;
+  sidebar.classList.toggle("is-open", open);
+  backdrop?.classList.toggle("is-hidden", !open);
+  document.body.classList.toggle("sidebar-open", open);
+  menuBtn?.setAttribute("aria-expanded", open ? "true" : "false");
+  moreBtn?.setAttribute("aria-expanded", open ? "true" : "false");
+}
+const openMobileSidebar = () => setMobileSidebarOpen(true);
+const closeMobileSidebar = () => setMobileSidebarOpen(false);
+const toggleMobileSidebar = () => setMobileSidebarOpen(!$("osSidebar")?.classList.contains("is-open"));
+
 function switchView(view) {
   activeView = view;
-  $("mobileMoreMenu")?.classList.add("is-hidden");
+  closeMobileSidebar();
   $("quickCreateMenu")?.classList.add("is-hidden");
   document.querySelectorAll(".os-view").forEach((s) => s.classList.toggle("active", s.id === `view-${view}`));
   document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === view));
@@ -505,7 +522,15 @@ function switchView(view) {
 document.querySelectorAll("[data-view]").forEach((b) => {
   b.addEventListener("click", () => switchView(b.getAttribute("data-view")));
 });
-$("mobileMoreBtn")?.addEventListener("click", () => $("mobileMoreMenu").classList.toggle("is-hidden"));
+$("mobileMoreBtn")?.addEventListener("click", toggleMobileSidebar);
+$("mobileMenuBtn")?.addEventListener("click", toggleMobileSidebar);
+$("sidebarCloseBtn")?.addEventListener("click", closeMobileSidebar);
+$("sidebarBackdrop")?.addEventListener("click", closeMobileSidebar);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("osSidebar")?.classList.contains("is-open")) {
+    closeMobileSidebar();
+  }
+});
 $("mobileQuickAddBtn")?.addEventListener("click", openProspectModal);
 $("liveTimerPill")?.addEventListener("click", () => {
   stopTimer();
@@ -2162,7 +2187,7 @@ $("drConvertBtn")?.addEventListener("click", () => {
 
 function sendQuickReply(p, qr) {
   if (!p || !qr) return;
-  const msg = qr.build(p);
+  const msg = qr.build(p, getCloudUserProfile());
   p.messages = p.messages || [];
   p.messages.push({ from: "emmanuel", channel: p.canal || "WhatsApp", text: msg, at: store.timestamp() });
   logProspecting("touch", 1);
@@ -2613,20 +2638,27 @@ function refreshCloudSettingsUI() {
   const pill = $("cloudStatusPill");
   const discBtn = $("fbDisconnectBtn");
   const outBtn = $("cloudSignOutBtn");
+  const setOutBtn = $("settingsSignOutBtn");
   if (isCloudSignedIn()) {
-    if (pill) { pill.textContent = `Conectado · ${getCloudUserEmail()}`; pill.className = "status-live"; }
+    const email = getCloudUserEmail();
+    const profile = getCloudUserProfile();
+    const label = profile?.name ? `${profile.name} · ${email}` : email;
+    if (pill) { pill.textContent = `Conectado · ${label}`; pill.className = "status-live"; }
     if (discBtn) discBtn.classList.toggle("is-hidden", Boolean(EMBEDDED_FIREBASE_CONFIG));
     if (outBtn) outBtn.classList.remove("is-hidden");
+    if (setOutBtn) setOutBtn.classList.remove("is-hidden");
     if ($("syncStatusTitle")) $("syncStatusTitle").textContent = "Nube Firebase · En vivo";
-    if ($("syncStatusSub")) $("syncStatusSub").textContent = getCloudUserEmail();
+    if ($("syncStatusSub")) $("syncStatusSub").textContent = label;
   } else if (cfg) {
     if (pill) { pill.textContent = `Proyecto: ${cfg.projectId} · Sin sesión`; pill.className = "status-fase2"; }
     if (discBtn) discBtn.classList.toggle("is-hidden", Boolean(EMBEDDED_FIREBASE_CONFIG));
     if (outBtn) outBtn.classList.add("is-hidden");
+    if (setOutBtn) setOutBtn.classList.add("is-hidden");
   } else {
     if (pill) { pill.textContent = "Modo local · Sin configurar"; pill.className = "status-fase2"; }
     if (discBtn) discBtn.classList.add("is-hidden");
     if (outBtn) outBtn.classList.add("is-hidden");
+    if (setOutBtn) setOutBtn.classList.add("is-hidden");
   }
 }
 
@@ -2726,7 +2758,8 @@ $("authBypassLocalBtn")?.addEventListener("click", () => {
   toast("Trabajando en modo local en esta PC.");
 });
 
-$("cloudSignOutBtn")?.addEventListener("click", async () => {
+async function handleCloudSignOut() {
+  closeMobileSidebar();
   await signOutPartner();
   if (!store.diskConnected) {
     store.clearLocalCache();
@@ -2739,7 +2772,9 @@ $("cloudSignOutBtn")?.addEventListener("click", async () => {
     toast("Sesión cerrada.");
   }
   refreshCloudSettingsUI();
-});
+}
+$("cloudSignOutBtn")?.addEventListener("click", handleCloudSignOut);
+$("settingsSignOutBtn")?.addEventListener("click", handleCloudSignOut);
 
 async function handleIncomingCloudLead(lead) {
   if (!lead || !lead.id) return;
@@ -2810,6 +2845,10 @@ async function bootFirebaseIfConfigured() {
           refreshCloudSettingsUI();
           copilot?.refreshWelcome?.();
         }
+      },
+      onProfile: () => {
+        refreshCloudSettingsUI();
+        copilot?.refreshWelcome?.();
       },
       onWorkspaceMissing: () => {
         saveWorkspaceToCloud(state);
@@ -3397,6 +3436,7 @@ function handleCopilotNavigate(actionKey) {
 const copilot = initCopilot({
   getState: () => state,
   getUserEmail: () => getCloudUserEmail(),
+  getUserProfile: () => getCloudUserProfile(),
   navigate: handleCopilotNavigate,
   toast
 });
