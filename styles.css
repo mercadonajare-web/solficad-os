@@ -475,6 +475,7 @@ html, body {
 
 .owner-chip { font-size: 0.68rem; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: var(--sand); color: var(--ink); white-space: nowrap; }
 .owner-LM { background: #EFE9DA; color: #7C5C1A; }
+.owner-MA { background: #F4E6DF; color: #8F4429; }
 
 .mx-prog { min-width: 66px; }
 .mx-prog strong { font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink); display: block; }
@@ -1746,7 +1747,7 @@ label + label { margin-top: 7px; }
     top: 0; left: 0; bottom: 0;
     width: 268px; max-width: 84vw;
     height: 100dvh;
-    z-index: 95;
+    z-index: 120;
     transform: translateX(-105%);
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     box-shadow: 0 18px 48px rgba(8, 16, 26, 0.45);
@@ -1759,7 +1760,7 @@ label + label { margin-top: 7px; }
     position: fixed; inset: 0;
     background: rgba(10, 20, 32, 0.56);
     backdrop-filter: blur(2px);
-    z-index: 90;
+    z-index: 115;
   }
   .sidebar-backdrop.is-hidden { display: none; }
   .sidebar-close-btn {
